@@ -41,6 +41,28 @@
 | G027 | Bắt tay TLS tự ký thất bại (alert certificate unknown) do SslClientAuthenticationOptions không kế thừa callback constructor | 2026-11-04 |
 | G028 | "Cài remote" xoá agent-tls.pfx làm đổi vân tay, CCU từ chối TLS do vân tay ghim cũ gây màn hình đen ngắt kết nối | 2026-11-04 |
 | G029 | Lỗi regex Dashboard `([\d\.]+)` bỏ qua dấu phẩy thập phân locale `vi_VN` trong lệnh `top` và spike mẫu 1 khiến tính khống CPU lên 93%–99% | 2026-11-04 |
+| G030 | Lỗi `DefaultShell` đường dẫn tương đối và `DefaultShellCommandOption` phá hỏng OpenSSH trên Windows | 2026-11-11 |
+| G033 | Script `.ps1` có tiếng Việt PHẢI lưu UTF-8 có BOM | 2026-11-11 |
+| G034 | Chứng chỉ TLS & log của WinAgent phải nằm ở `C:\ProgramData\KztekWinAgent\` | 2026-11-11 |
+| G035 | `AcceptTcpClientAsync` blocking tuần tự chặn kết nối multi-client và vòng lặp capture riêng lẻ gây bùng nổ CPU máy đích khi nhiều CCU remote cùng lúc | 2026-11-11 |
+| G036 | Khởi chạy GUI tương tác từ phiên OpenSSH Windows bị cô lập Session 0; bắt buộc dùng Task Scheduler với cờ /it | 2026-11-12 |
+| G037 | ADMX Policy NoLockScreen bị Microsoft bỏ qua trên Windows 10 Home/Pro; bắt buộc kết hợp AutoAdminLogon + DisableLockWorkstation + Powercfg | 2026-11-12 |
+| G038 | SSH.NET SftpClient trên Windows OpenSSH coi path bắt đầu bằng 'C:/' là relative path, gây ghép đôi đường dẫn (/C:/Users/.../C:/Users/...) | 2026-11-12 |
+| G039 | `X509Certificate2.Export(Pfx)` trên Windows ném CryptographicException "Key not valid for use in specified state" nếu export lại từ instance đã import mà không có cờ Exportable | 2026-11-12 |
+| G040 | Bỏ tích Autostart/Watchdog Kiosk Windows bị bỏ qua do gating `!string.IsNullOrWhiteSpace(AppExec)` khiến Edge tự bật liên tục qua IE11 redirect | 2026-11-13 |
+| G041 | `WH_KEYBOARD_LL` chỉ chặn `VK_LWIN`/`VK_RWIN` không chặn phím đi kèm (`Win+R`) và phụ thuộc `IsFocused` làm Start Menu mở ở cả 2 máy | 2026-11-18 |
+| G042 | `File.Create` ném `UnauthorizedAccessException` khi ghi đè file `Hidden`/`System` (`desktop.ini`) và `SftpClient.OperationTimeout` mặc định `-1` gây treo `0 B` | 2026-11-18 |
+| G043 | UIPI chặn `SendInput` vào `consent.exe` (UAC) ngay cả khi `PromptOnSecureDesktop=0`; cần chạy `WinAgent` dạng Service `LocalSystem` + `SetThreadDesktop` | 2026-11-20 |
+| G041 | SDDM lưu `XAUTHORITY` tại `/tmp/xauth_*` (+ bẫy DRM `HDMI-A-1` → Xorg `HDMI-1`) & LXQt (`pcmanfm-qt`/`lxqt-panel`) kẹt `1024x768` trên nền đen `1920x1080` khi headless | 2026-11-17 |
+| G043 | `.NET 8` self-contained trên Debian 13 minimal (RV1126B) thiếu `libicu` gây crash `SIGABRT` khi chưa bật `InvariantGlobalization` | 2026-11-18 |
+| G044 | Lệch ABI `drmModeFB2` trên `libdrm.so.2` (`2.124.0` `aarch64`) thiếu trường `uint Flags` ở offset `24` (sau `ulong Modifier`) | 2026-11-18 |
+| G045 | Màn hình remote bị đen khi bật camera trên RV1126B do kiến trúc 2 DRM Planes (`Plane 74 NV12` `zpos=0` + `Plane 59 AR24` `alpha=0` `zpos=1`) và thiếu `DRM_CLIENT_CAP_ATOMIC` | 2026-11-18 |
+| G046 | Lỗi SFTP `/home/root` không tồn tại khi SSH user `root` + treo `dpkg -i` với conffile (`/etc/default/ilocker`) nếu thiếu `DEBIAN_FRONTEND=noninteractive --force-confdef --force-confold` và chạy `sudo` khi `id -u == 0` | 2026-11-19 |
+| G047 | Timeout bắt tay `SSH.NET 2026.0.0` (`mlkem768x25519-sha256`) + `OpenSSH_10.0p2 Debian 13` `PerSourcePenalties` qua cầu Wi-Fi↔Ethernet PMTUD black hole (`end0 mtu 1500`) | 2026-11-19 |
+| G048 | Sụt FPS thảm hại (`1.2 fps`) khi bật camera trên ARM64 RV1126B do vòng lặp đọc từng pixel trực tiếp từ DMA-BUF `mmap` Uncached / Write-Combined — khắc phục bằng Cached Staging `Buffer.MemoryCopy` (NEON) + 1:1 Fast-Paths (`6.88–7.1 fps`) | 2026-11-19 |
+| G049 | `LD_LIBRARY_PATH=/oem/usr/lib` trên RV1126B làm crash `libSkiaSharp.so` (`undefined symbol: FT_Set_Var_Design_Coordinates`), Avalonia DRM ghi đè in-place `Plane 59 AR24` (`95.74%` không đổi `FbId`), và Tier 1 Multi-Core + NEON + `libturbojpeg.so` 2-stage pipeline nâng Camera-On lên `14.03–14.43 FPS` (Home `27.79 FPS`) | 2026-11-19 |
+| G050 | Lỗi rớt kết nối SFTP `10054 WSAECONNRESET` (`0 bytes`) khi upload `.deb` `141 MB` qua cầu Wi-Fi↔Ethernet PMTUD Black Hole (`end0 mtu 1500` quảng bá `TCP MSS = 1460`) & lỗi `10060 WSAETIMEDOUT` sau 19s khi `UninstallAsync` (`dpkg -P ilocker`) xoá `/opt/ilocker` lúc `ilocker-fb.service` đang mở camera/MPP/NPU gây hard-reset board | 2026-11-19 |
+| G051 | Upload SFTP `4 KB` (`DefaultSftpBufferSize = 4096u`) phình CPU `sftp-server` lên `93.9%` (`207 MB` RSS, `~0.095 MB/s` / `~25 phút` cho `141.97 MiB`) trên ARM64 RV1126B — chuyển sang `ScpClient` (`64 KB` buffer + `TryClampLinuxMtuForLargeTransfer` `MTU=1400`) với fallback `SftpClient` (`32 KB` → `1 KB`) đạt `3.43 MB/s` (`41.382 s`, ~36× nhanh hơn) và `0` bloat `sftp-server` | 2026-11-19 |
 
 ---
 
@@ -917,3 +939,508 @@ Khi kiểm nghiệm thực tế cài đặt từ xa lên máy Windows `192.168.2
 
 **Lần đầu gặp:** Thực nghiệm triển khai Zero-Touch Windows Remote Provisioning trên máy thật `192.168.21.14` (2026-11-11)
 
+
+---
+
+## G033 — Script `.ps1` có tiếng Việt PHẢI lưu UTF-8 **có BOM**, nếu không Windows PowerShell 5.1 đọc sai (ANSI) và lỗi parse
+
+**Ngày phát hiện:** 2026-11-11
+**Môi trường:** Windows 10 PowerShell 5.1 (`powershell.exe`), gói `win-setup` (`setup-windows.ps1`, `install-win-agent.ps1`, `prepare-golden-image.ps1`)
+
+**Vấn đề:** Parse thử bằng `Parser::ParseFile` báo hàng loạt lỗi `Unexpected token 'Äƒng'`, `string is missing the terminator` dù code đúng. File UTF-8 KHÔNG BOM chứa chuỗi tiếng Việt bị PS 5.1 giải mã theo ANSI → dấu nháy/chuỗi bị phá → script chết ngay khi chạy trên máy đích.
+
+**Cách xử lý:** Ghi lại các file `.ps1` bằng `New-Object Text.UTF8Encoding($true)` (có BOM). Chỉ `bootstrap-windows-ssh.ps1` có BOM từ đầu. Sau mỗi lần sửa `.ps1` hãy kiểm tra: `[Parser]::ParseFile(...)` → 0 lỗi. Công cụ sửa file có thể làm mất BOM → kiểm tra lại byte đầu `239,187,191`.
+
+**Lần đầu gặp:** WF-FEATURE / win-setup (run.bat một cú bấm) (2026-11-11)
+
+---
+
+## G034 — Chứng chỉ TLS & log của WinAgent phải nằm ở `C:\ProgramData\KztekWinAgent\`, không phải Program Files
+
+**Ngày phát hiện:** 2026-11-11
+**Vấn đề:** User đăng nhập không phải admin không ghi được vào `C:\Program Files\KztekWinAgent` → `agent-tls.pfx` không lưu được, chỉ dùng cert trong RAM → vân tay đổi mỗi lần khởi động → CCU (ghim vân tay) từ chối.
+**Cách xử lý:** `install-win-agent.ps1` tạo `DataDir` (ProgramData), cấp `BUILTIN\Users:(OI)(CI)M` (SID `*S-1-5-32-545`), ghi `TlsCertPath` vào `appsettings.json`, chuyển cert cũ từ Program Files sang (giữ vân tay), log `--log` trỏ về DataDir. `prepare-golden-image.ps1` cũng xoá cert ở đường dẫn mới.
+
+**Lần đầu gặp:** WF-FEATURE / win-setup (2026-11-11)
+
+---
+
+## G035 — `AcceptTcpClientAsync` blocking tuần tự chặn kết nối multi-client và vòng lặp capture riêng lẻ gây bùng nổ CPU máy đích khi nhiều CCU remote cùng lúc
+
+**Ngày phát hiện:** 2026-11-11  
+**Môi trường:** `IPGS.RemoteControl.ZcuAgent` (Linux X11) & `IPGS.RemoteControl.WinAgent` (Windows DXGI/GDI)  
+
+**Vấn đề:**
+1. Khi CCU thứ 2 cố gắng kết nối vào agent đang có CCU 1 remote, kết nối bị kẹt vô hạn ở giai đoạn Handshake/TLS hoặc timeout không hiển thị hình ảnh.
+2. Nếu mở nhiều phiên độc lập mà mỗi phiên tự chạy vòng lặp capture màn hình và nén TurboJPEG riêng biệt, tải CPU của máy đích (ZCU J1900/RK3568 hoặc Mini PC Atom) sẽ nhân tuyến tính theo số client ($N \times \text{CPU}$), dẫn đến giật lag 100% CPU và nghẽn băng thông.
+
+**Nguyên nhân:**
+1. Trong `TcpServer.RunAsync`, vòng lặp `while (!ct.IsCancellationRequested)` thực hiện `var client = await _listener.AcceptTcpClientAsync(ct)` rồi ngay sau đó gọi `await session.RunAsync(ct)`. Lệnh `await` này chặn đứng (blocking) vòng lặp `AcceptTcpClientAsync`, khiến server không bao giờ chấp nhận kết nối TCP của client thứ 2 cho tới khi client thứ nhất ngắt kết nối hoàn toàn.
+2. Thiết kế ban đầu gắn chặt `IScreenCapturer` và `TurboJpegEncoder` vào bên trong từng `ClientSession`. Khi 3 client cùng xem, màn hình bị chụp 3 lần/chu kỳ và nén JPEG 3 lần/chu kỳ, gây lãng phí tài nguyên LOH và CPU nghiêm trọng.
+
+**Cách xử lý:**
+1. **Non-blocking TCP Accept:** Chuyển việc phục vụ session sang chạy nền bất đồng bộ (`_ = Task.Run(() => session.RunAsync(sessionCts.Token))`), quản lý các phiên đang hoạt động bằng `ConcurrentDictionary<string, ClientSession>`. Kiểm tra ngưỡng giới hạn an toàn `MaxConcurrentClients` (mặc định 3, tối đa 5) để từ chối các kết nối vượt ngưỡng bằng mã từ chối rõ ràng.
+2. **In-Memory Video Broadcaster (`ScreenCaptureBroadcaster`):** Tách quy trình chụp và nén thành 1 Hosted Service tập trung duy nhất (`IHostedService`). Bất kể có 1, 2 hay 3 client kết nối, agent chỉ chụp 1 lần và nén JPEG 1 lần duy nhất trên mỗi frame vào buffer zero-copy.
+3. **Bounded Channel Fan-out (Capacity = 1, DropOldest):** Mỗi client session đăng ký một `Channel<BroadcastFrame>` riêng với capacity 1 và chế độ `DropOldest`. Nếu một client mạng LAN chậm, frame cũ tự động bị bỏ qua ngay lập tức mà không làm ảnh hưởng hay gây trễ cho các client khác.
+4. **Ngủ thông minh khi 0 client:** Khi không có client nào kết nối (`ActiveSubscribers == 0`), vòng lặp capture trong Broadcaster chuyển sang chế độ ngủ chờ tín hiệu kích hoạt (`TaskCompletionSource` hoặc timer nhàn rỗi 200ms), giữ CPU ở mức 0%.
+5. **Adaptive Dynamic Tuning:** Tự động điều chỉnh FPS và chất lượng theo số client: 1 client (30 FPS, Q75) $\to$ 2 client (15 FPS, Q65) $\to \ge 3$ client (10 FPS, Q50).
+6. **Thread-Safe Input Coalescing:** Bổ sung `lock (_lock)` cho `MouseInjector` (XTest), `KeyboardInjector` và `Win32KeyboardInjector` để hỗ trợ cơ chế Collaborative Full Master mượt mà, không xung đột con trỏ.
+
+**Lần đầu gặp:** WF-FEATURE / multi-client-remote-broadcast (2026-11-11)
+
+---
+
+## G036 — Khởi chạy GUI tương tác từ phiên OpenSSH Windows bị cô lập Session 0; bắt buộc dùng Task Scheduler với cờ /it
+
+**Ngày phát hiện:** 2026-11-12  
+**Môi trường:** Windows 10/11 OpenSSH Server (`sshd`), `KioskDeployService` / PowerShell  
+
+**Vấn đề:**  
+Khi gửi lệnh cấu hình Kiosk từ xa qua SSH (hoặc khi deploy app GUI kiosk), lệnh `taskkill /f /im explorer.exe` và `start explorer.exe` (hoặc khởi chạy file thực thi GUI) sẽ chạy trong ngữ cảnh phiên mạng không tương tác (Non-interactive / Session 0 isolation của OpenSSH). Kết quả: tiến trình chạy ngầm nhưng màn hình người dùng tại chỗ (Session 1 hoặc Session 2 console) vẫn đen hoặc không nạp lại giao diện Explorer mới.
+
+**Cách xử lý:**  
+Sử dụng Windows Task Scheduler với cờ `/it` (Interactive) và `/rl HIGHEST`:
+```powershell
+schtasks /create /tn 'RstExpKiosk' /tr 'C:\Windows\explorer.exe' /sc ONCE /st 00:00 /ru '$kioskUser' /rp '$kioskPass' /rl HIGHEST /it /f
+schtasks /run /tn 'RstExpKiosk'
+Start-Sleep -Seconds 2
+schtasks /delete /tn 'RstExpKiosk' /f
+```
+Tiến trình sẽ được hệ thống Windows gắn thẳng vào phiên console đang hoạt động của người dùng Kiosk, hiển thị giao diện tức thì.
+
+**Lần đầu gặp:** WF-FEATURE / windows-kiosk-deploy-implementation (2026-11-12)
+
+---
+
+## G037 — ADMX Policy NoLockScreen bị Microsoft bỏ qua trên Windows 10 Home/Pro; bắt buộc kết hợp AutoAdminLogon + DisableLockWorkstation + Powercfg
+
+**Ngày phát hiện:** 2026-11-12  
+**Môi trường:** Microsoft Windows 10 Home & Pro (`10.0.19045 Build 19045`)  
+
+**Vấn đề:**  
+Khi ghi Registry chính sách `HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization\NoLockScreen = 1` để bỏ qua màn hình khóa, Microsoft đã cố tình giới hạn tính năng này chỉ hoạt động trên các phiên bản Windows Enterprise và Education. Trên Windows Home và Pro, giá trị này bị bỏ qua khi khởi động lại máy hoặc resume từ màn hình chờ.
+
+**Cách xử lý:**  
+Để kiosk đạt được trải nghiệm 100% không bao giờ gặp màn hình khóa trên Windows Home/Pro:
+1. `AutoAdminLogon = '1'`, `DefaultUserName = '$kioskUser'`, `DefaultPassword = '$kioskPass'` trong `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon`: Tự động đăng nhập thẳng vào desktop khi bật máy mà không qua màn hình khóa đăng nhập.
+2. `DisableLockWorkstation = 1` trong `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System`: Chặn hoàn toàn phím tắt `Win+L` và API khóa phiên làm việc.
+3. `powercfg /change standby-timeout-ac 0` và `powercfg /change monitor-timeout-ac 0`: Không cho phép hệ thống tự rơi vào trạng thái ngủ hoặc tắt màn hình khi cắm điện.
+
+**Lần đầu gặp:** WF-FEATURE / windows-kiosk-deploy-implementation (2026-11-12)
+
+---
+
+## G038 — SSH.NET SftpClient trên Windows OpenSSH coi path bắt đầu bằng 'C:/' là relative path, gây ghép đôi đường dẫn (`/C:/Users/.../C:/Users/...`)
+
+**Ngày phát hiện:** 2026-11-12  
+**Môi trường:** `Renci.SshNet.SftpClient` trên Windows OpenSSH Server  
+
+**Vấn đề:**  
+Khi gọi `sftp.UploadFile(ms, "C:/Users/kztek/AppData/Local/Temp/script.ps1")`, SFTP ném ngoại lệ:  
+`LỖI: No such file. Path: '/C:/Users/kztek/C:/Users/kztek/AppData/Local/Temp/script.ps1'`.
+
+**Nguyên nhân:**  
+Trong thư viện SSH.NET, mọi đường dẫn truyền vào `SftpClient` không bắt đầu bằng ký tự gạch chéo `/` đều bị coi là đường dẫn tương đối (relative path) so với `sftp.WorkingDirectory`. Do `WorkingDirectory` mặc định khi OpenSSH Windows xác thực tài khoản `kztek` là `/C:/Users/kztek`, SSH.NET sẽ tự động ghép:  
+`_workingDirectory + "/" + path` $\to$ `/C:/Users/kztek/C:/Users/kztek/AppData/Local/Temp/...` dẫn đến lỗi `No such file`.
+
+**Cách xử lý:**  
+1. **Khi upload qua SFTP:** Sử dụng đường dẫn tương đối trực tiếp từ thư mục người dùng:  
+   `string sftpPath = $"AppData/Local/Temp/{fileName}";`  
+   SSH.NET sẽ tự động nối vào `/C:/Users/<username>`, tạo thành `/C:/Users/<username>/AppData/Local/Temp/{fileName}` chuẩn xác 100%.
+2. **Khi thực thi qua PowerShell:** Sử dụng biến môi trường Windows để PowerShell tự phân giải đường dẫn tuyệt đối mà không phụ thuộc working directory hiện hành:  
+   `powershell.exe -ExecutionPolicy Bypass -File "$env:USERPROFILE/AppData/Local/Temp/{fileName}"`
+
+**Lần đầu gặp:** WF-BUGFIX / windows-kiosk-deploy-sftp-path (2026-11-12)
+
+---
+
+## G039 — `X509Certificate2.Export(Pfx)` trên Windows ném CryptographicException "Key not valid for use in specified state" nếu export lại từ instance đã import mà không có cờ Exportable
+
+**Ngày phát hiện:** 2026-11-12  
+**Môi trường:** .NET 8 / Windows 10 & 11, `System.Security.Cryptography.X509Certificates`
+
+**Vấn đề:**  
+Trong `TlsCertificateProvider.cs`, khi sinh chứng chỉ tự ký bằng `CertificateRequest.CreateSelfSigned()`, hàm cũ thực hiện:
+```csharp
+private static X509Certificate2 CreateSelfSigned()
+{
+    using var req = ...;
+    using var selfSigned = req.CreateSelfSigned(...);
+    return new X509Certificate2(selfSigned.Export(X509ContentType.Pfx));
+}
+// Sau đó ghi file:
+var cert = CreateSelfSigned();
+File.WriteAllBytes(path, cert.Export(X509ContentType.Pfx));
+```
+Khi gọi `cert.Export(X509ContentType.Pfx)`, trên Windows hệ thống ném ngoại lệ:  
+`System.Security.Cryptography.CryptographicException: Key not valid for use in specified state`  
+Khối catch bắt ngoại lệ và rơi về chứng chỉ tạm trong bộ nhớ (`_cached = cert`). Hệ quả: file `agent-tls.pfx` không bao giờ được tạo trên đĩa, chứng chỉ và vân tay (fingerprint) thay đổi ngẫu nhiên mỗi lần restart máy hoặc WinAgent, khiến CCU từ chối bắt tay TLS.
+
+**Nguyên nhân:**  
+Trên Windows, khi tạo `new X509Certificate2(byte[])` mà không truyền cờ `X509KeyStorageFlags.Exportable`, Windows CAPI/CNG mặc định đánh dấu private key trong ephemeral store là không được phép xuất (`non-exportable`). Việc gọi `.Export()` lần thứ 2 trên instance đó bị hệ điều hành chặn lại.
+
+**Cách xử lý:**  
+Lấy mảng byte PFX trực tiếp từ `selfSigned.Export(X509ContentType.Pfx)` của `CertificateRequest` (lúc khóa còn ở trạng thái ephemeral ban đầu có thể export), sau đó ghi trực tiếp mảng byte đó xuống đĩa:
+```csharp
+var pfxBytes = CreateSelfSignedPfx();
+var cert = new X509Certificate2(pfxBytes);
+File.WriteAllBytes(path, pfxBytes);
+```
+
+**Lần đầu gặp:** WF-BUGFIX / winagent-tls-pfx-persistence (2026-11-12)
+
+---
+
+## G040 — Bỏ tích Autostart/Watchdog Kiosk Windows bị bỏ qua do gating `!string.IsNullOrWhiteSpace(AppExec)` khiến Edge tự bật liên tục qua IE11 redirect
+
+**Ngày phát hiện:** 2026-11-13  
+**Môi trường:** `KioskDeployService.cs`, Windows 10/11 Kiosk Deploy qua SSH  
+
+**Vấn đề:**  
+Khi người dùng bỏ chọn cả 2 checkbox "Autostart app khi vào desktop" và "Watchdog: tự khởi động lại app kiosk khi đóng/crash" trên CCU và bấm "Deploy Config phần mềm", các tiến trình cũ (như Watchdog task hoặc Run registry trỏ tới `iexplore.exe`) không bị xóa. Máy Windows đích tiếp tục tự động bật Microsoft Edge lặp lại sau mỗi 60s (do Windows 10/11 redirect IE11 sang Edge). Khởi động lại máy hoặc deploy lại nhiều lần vẫn không hết.
+
+**Nguyên nhân:**  
+Trong `KioskDeployService.GenerateWindowsDeployScript`:
+1. Toàn bộ logic sinh script cho `isSoftwareScope` bị bọc trong:
+   `if (isSoftwareScope && !string.IsNullOrWhiteSpace(options.AppExec))`
+2. Khi người dùng muốn tắt/dọn dẹp, họ bỏ chọn 2 checkbox và để trống ô `AppExec`. Do `AppExec` rỗng, điều kiện kiểm tra trả về `false`, khiến khối sinh script hoàn toàn bị bỏ qua — script PowerShell gửi sang máy đích không có bất kỳ lệnh xóa Task hay Registry nào.
+3. Kèm theo đó, trong Scheduled Task `KztekKioskWatchdog`, lệnh `Get-Process -Name 'iexplore'` luôn trả về null vì Windows 10/11 tự chuyển hướng IE11 sang `msedge.exe`, làm watchdog tưởng rằng ứng dụng bị crash và tiếp tục gọi lại mỗi 60 giây.
+
+**Cách xử lý:**  
+1. Trong `GenerateWindowsDeployScript`, gỡ bỏ điều kiện `!string.IsNullOrWhiteSpace(options.AppExec)` ở cấp khối bao.
+2. Xử lý xóa độc lập theo cờ:
+   - Nếu `!options.EnableAutostart`: luôn sinh lệnh `Remove-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name 'KioskApp'`
+   - Nếu `!options.EnableWatchdog`: luôn sinh lệnh `schtasks /delete /tn 'KztekKioskWatchdog' /f` và xóa file `kiosk_watchdog.ps1`
+3. Nâng cấp ô nhập `AppExec` sang `AutoCompleteBox` (`FilterMode="Contains"`, `MinimumPrefixLength="0"`) để người dùng vừa gõ tìm kiếm lọc ứng dụng, vừa duyệt dropdown xem danh sách, vừa nhập lệnh tùy chỉnh.
+
+**Lần đầu gặp:** WF-FASTTRACK / kiosk-app-search-filter-and-cleanup (2026-11-13)
+
+---
+
+## G041 — `WH_KEYBOARD_LL` chỉ chặn `VK_LWIN`/`VK_RWIN` không chặn phím đi kèm (`Win+R`) và phụ thuộc `IsFocused` làm Start Menu mở ở cả 2 máy
+
+**Ngày phát hiện:** 2026-11-18  
+**Môi trường:** `WindowsSystemKeyHook.cs`, `RemoteScreenControl.axaml.cs`, Windows CCU (Avalonia 12)
+
+**Vấn đề:**  
+1. Khi mở cửa sổ remote hoặc chưa click trực tiếp vào ảnh remote (hoặc click viền/Alt+Tab), bấm phím `Win` khiến Start Menu mở đồng thời ở cả CCU lẫn máy đích.
+2. Khi giữ phím `Win` và bấm `R` (hoặc `E`, `D`...), tổ hợp `Win+R` không hoạt động trên máy đích.
+
+**Nguyên nhân:**  
+1. `RemoteScreenControl` đặt `_systemKeyHook.IsCapturing = IsFocused && winActive && isStreaming;`. Trong Avalonia, `UserControl.IsFocused` dễ bị `false` khi chưa click vào vùng ảnh hoặc mất focus cục bộ, làm hook tắt nhưng Tunnel `KeyDown` vẫn gửi `Super_L` sang máy đích.
+2. `WindowsSystemKeyHook` chỉ chặn `VK_LWIN`/`VK_RWIN`, không chặn các phím bấm tiếp theo trong lúc `Win` đang giữ. Windows kernel vẫn thấy `VK_LWIN` đang giữ qua `GetAsyncKeyState`, nên Windows Shell nuốt phím `R` để kích hoạt global hotkey `Win+R` cục bộ, Avalonia không bao giờ nhận được `Key.R`.
+
+**Cách xử lý:**  
+1. Kích hoạt hook theo `isStreaming && winActive && !isTextInputFocused` (chỉ nhả khi focus nằm trong `TextBox` như ô chat hoặc khi cửa sổ mất active).
+2. Trong `WindowsSystemKeyHook`, theo dõi `_lWinDown`/`_rWinDown` + `_interceptedComboVks`, chặn (`return (IntPtr)1`) và map toàn bộ phím đi kèm khi đang giữ `Win` (kể cả lúc nhả ngược thứ tự), đồng thời truyền `GetModuleHandle(curModule.ModuleName)` vào `SetWindowsHookEx` và dispatch qua `Dispatcher.UIThread.Post` để tránh hook timeout.
+
+**Lần đầu gặp:** WF-BUGFIX / fix-windows-system-key-interception (2026-11-18)
+
+---
+
+## G042 — `File.Create` ném `UnauthorizedAccessException` khi ghi đè file `Hidden`/`System` (`desktop.ini`) và `SftpClient.OperationTimeout` mặc định `-1` gây treo `0 B`
+
+**Ngày phát hiện:** 2026-11-18  
+**Môi trường:** `DualPaneFileWindow.cs`, Windows CCU, `SSH.NET` (`Renci.SshNet.SftpClient`)
+
+**Vấn đề:**  
+Khi tải file từ máy đích về máy trung tâm (đặc biệt `desktop.ini` trong `Downloads`), giao diện bị kẹt ở `Đang tải desktop.ini — 0 B / 282 B` hoặc lỗi ghi đè.
+
+**Nguyên nhân:**  
+1. `File.Create(localPath)` trên Windows sẽ ném `UnauthorizedAccessException` nếu file đích đang tồn tại với thuộc tính `Hidden`, `System` hoặc `ReadOnly` (như `desktop.ini`).
+2. `SftpClient.ConnectionInfo.Timeout` chỉ áp dụng cho handshake ban đầu, còn `SftpClient.OperationTimeout` mặc định là `-1` (vô hạn) và `KeepAliveInterval` tắt — nếu kênh SFTP stall thì `DownloadFile` treo vĩnh viễn ở `0 B`.
+3. `ReportProgress` dùng `Dispatcher.UIThread.Post` không có generation token nên có thể ghi đè status cuối cùng.
+
+**Cách xử lý:**  
+1. Dùng helper `CreateWritableFile`: kiểm tra và gỡ cờ `ReadOnly | Hidden | System` trước khi gọi `File.Create`.
+2. Đặt `OperationTimeout = 30s`, `KeepAliveInterval = 15s`, kèm `EnsureSftpConnectedAsync()` tự reconnect nếu rớt phiên.
+3. Gắn `_transferGeneration` token để hủy mọi progress UI post cũ ngay khi phiên truyền kết thúc.
+
+**Lần đầu gặp:** WF-BUGFIX / fix-dual-pane-file-download (2026-11-18)
+
+---
+
+## G043 — UIPI chặn `SendInput` vào `consent.exe` (UAC) ngay cả khi `PromptOnSecureDesktop=0`; cần chạy `WinAgent` dạng Service `LocalSystem` + `SetThreadDesktop`
+
+**Ngày phát hiện:** 2026-11-20  
+**Môi trường:** `WinAgent`, Windows 10/11 UAC (`consent.exe`), `SendInput` / `BitBlt`
+
+**Vấn đề:**  
+Ngay cả khi đặt `PromptOnSecureDesktop = 0` để hộp thoại UAC hiển thị trên cùng `SessionId`, người dùng remote vẫn bị đơ chuột/phím khi `consent.exe` hiện lên.
+
+**Nguyên nhân:**  
+1. `consent.exe` chạy dưới quyền `NT AUTHORITY\SYSTEM` (System Integrity). Tiến trình của user (dù Scheduled Task `RunLevel Highest`) chỉ ở High Integrity, nên Windows UIPI chặn toàn bộ `SendInput` tới cửa sổ của `consent.exe`.
+2. Ngoài ra, khi UAC bật Secure Desktop hoặc màn hình khóa Lock Screen (`Winlogon`), mọi luồng ThreadPool chạy `Capture()` hoặc `SendInput()` đều phải gọi `SetThreadDesktop(OpenInputDesktop(...))` theo từng luồng đang thực thi (vì `async/await` có thể nhảy ThreadPool thread).
+
+**Cách xử lý:**  
+1. Chạy `WinAgent` dạng Windows Service `--service` (`LocalSystem`, Session 0) làm `SessionWorkerBroker`, dùng `DuplicateTokenEx` + `SetTokenInformation(TokenSessionId)` + `CreateProcessAsUserW` để spawn worker `SYSTEM` vào Console Session đang active (`WTSGetActiveConsoleSessionId`).
+2. Dùng `InputDesktopSwitcher.SyncThreadToInputDesktop` trước `BitBlt` (tự động `ReacquireScreenDc()` khi đổi desktop) và trước `SendInput`.
+
+**Lần đầu gặp:** WF-FEATURE / winagent-system-service (2026-11-20)
+
+---
+
+## G041 — SDDM lưu `XAUTHORITY` tại `/tmp/xauth_*` (+ bẫy DRM `HDMI-A-1` → Xorg `HDMI-1`) & LXQt (`pcmanfm-qt`/`lxqt-panel`) kẹt `1024x768` trên nền đen `1920x1080` khi headless
+
+**Ngày phát hiện:** 2026-11-17  
+**Môi trường:** Lubuntu 24.04 LTS (SDDM + LXQt/Openbox trên X11), Ubuntu GNOME (Mutter + GDM3), `LinuxVirtualDisplayCleaner.cs`, `HeadlessResolutionAdapter.cs`
+
+**Vấn đề:**
+1. **Không tắt nóng được màn ảo và đọc nhầm `xrandr` trên Lubuntu SDDM:**
+   - Khi cài Remote Agent qua SSH lên máy Lubuntu chạy SDDM, bước dò `XAUTHORITY` cũ chỉ tìm `/home/<user>/.Xauthority`, `/run/user/$uid/gdm/Xauthority`, `/run/user/$uid/xauth_*` nên không mở được X11 display `:0`. Kết quả là `xrandr` thất bại, fallback sang lấy tên connector từ `/sys/class/drm/card*-*` (`HDMI-A-1`, `eDP-1`) rồi ghi nhầm `HDMI-A-1` vào cấu hình Xorg `10-monitor-ignore-virtual.conf` (trong khi Xorg dùng tên `HDMI-1`), đồng thời lỗi tắt nóng bị `2>/dev/null || true` nuốt mất.
+2. **LXQt desktop & panel kẹt góc `1024x768` trên nền đen `1920x1080` khi headless:**
+   - Khi máy Lubuntu khởi động không cắm màn hình vật lý, Xorg khởi tạo framebuffer mặc định `1024x768` với `HDMI-1` ở trạng thái `disconnected`. `pcmanfm-qt --desktop` (`pcmanfm-desktop0`) và `lxqt-panel` mở giao diện ở `1024x768`.
+   - Khi `HeadlessResolutionAdapter` gọi `xrandr --output HDMI-1 --mode 1920x1080_60.00` trên output đang `disconnected`, X11 screen mở rộng lên `1920x1080` nhưng `pcmanfm-qt` và `lxqt-panel` không nhận sự kiện đổi kích thước màn hình từ output `disconnected`, khiến toàn bộ desktop + thanh panel bị kẹt ở góc trên-trái `1024x768` trên nền đen `1920x1080`.
+
+**Nguyên nhân:**
+1. SDDM sinh tệp auth X11 theo mẫu ngẫu nhiên tại `/tmp/xauth_*` và xuất biến `XAUTHORITY` vào systemd user session (`systemctl --user show-environment` khi có `XDG_RUNTIME_DIR=/run/user/$uid`), không đặt ở `/run/user/$uid/xauth_*` hay `gdm/Xauthority`. Đồng thời tên connector DRM (`HDMI-A-1`) khác tên output Xorg (`HDMI-1`).
+2. Hành vi compositor giữa Ubuntu GNOME (Mutter) và Lubuntu (LXQt/Openbox) hoàn toàn khác nhau: Mutter cần `video=<ext_drm>:e` trong GRUB khi headless để ép render output; ngược lại trên Lubuntu, việc ép `:e` là không cần thiết (dễ gây kẹt cổng giả) và nguyên nhân nền đen là do `pcmanfm-qt` + `lxqt-panel` không tự resize theo `xrandr` trên output `disconnected`.
+
+**Cách xử lý:**
+1. **Chuẩn hóa dò `XAUTHORITY` & mapping DRM → Xorg (`LinuxVirtualDisplayCleaner.cs`):**
+   - Trong `BuildX11EnvSnippet`, ưu tiên đọc `XDG_RUNTIME_DIR=/run/user/$uid systemctl --user show-environment` để lấy chính xác `XAUTHORITY`/`DISPLAY`, sau đó fallback `/home/<user>/.Xauthority`, `/run/user/$uid/gdm/Xauthority`, `/run/user/$uid/xauth_*`, **`/tmp/xauth_*`**, và tham số `-auth` của tiến trình `Xorg`.
+   - Thêm `MapDrmToXrandrName` (`HDMI-A-*` → `HDMI-*`) khi fallback DRM → Xorg và bỏ `2>/dev/null || true` để kiểm tra exit code thật.
+2. **Tách biệt rõ luồng Ubuntu vs Lubuntu:**
+   - **Ubuntu GNOME:** Tự thêm `video=<ext_drm>:e` vào `GRUB_CMDLINE_LINUX_DEFAULT` khi phát hiện cổng ngoài đang cắm màn thật (`IsConnected && EdidBytes > 0`) + `WaylandEnable=false` (idempotent).
+   - **Lubuntu (SDDM/LXQt):** Tuyệt đối KHÔNG thêm `video=<ext_drm>:e`; chỉ tắt màn ảo (`video=<virt>:d` + `10-monitor-ignore-virtual.conf`).
+   - Khi script persistent tạo thay đổi thật (`NEEDS_REBOOT=1`), tự reboot nền và gọi `WaitForRebootAndAgentActive` đợi `ipgs-remote-agent.service` lên `active` trở lại trước khi CCU ghim vân tay TLS.
+3. **Làm mới LXQt khi kích thước cửa sổ bị kẹt (`HeadlessResolutionAdapter.cs`):**
+   - Chỉ kích hoạt khi `IsLxqtDesktopSession` đúng (phát hiện `lxqt-session`/`pcmanfm-qt`/`lxqt-panel` và **tuyệt đối trả `false` nếu có `gnome-shell`**).
+   - Dùng `xwininfo -root -tree` (`HasUndersizedLxqtWindows`) kiểm tra nếu `pcmanfm-desktop*` hoặc `LXQt Panel` nhỏ hơn kích thước screen (`1920x1080`) → khởi động lại nhẹ `pcmanfm-qt --desktop --profile=lxqt` và `lxqt-panel` với cooldown `2 phút` / tối đa `2` lần liên tiếp.
+
+**Lần đầu gặp:** WF-BUGFIX / fix-lubuntu-virtual-display-and-headless-lxqt (2026-11-17)
+
+---
+
+## G043 — `.NET 8` self-contained trên Debian 13 minimal (RV1126B) thiếu `libicu` gây crash `SIGABRT` khi chưa bật `InvariantGlobalization`
+
+**Ngày phát hiện:** 2026-11-18  
+**Môi trường:** Rockchip RV1126B-P EVB V14 (`aarch64`), Debian GNU/Linux 13 (`trixie`) minimal, `IPGS.RemoteControl.ArmDrmAgent` (.NET 8 self-contained), `ZcuRemoteInstallerService.cs`
+
+**Vấn đề:**  
+Khi triển khai `IPGS.RemoteControl.ArmDrmAgent` lên board `192.168.21.59` qua systemd (`ipgs-remote-agent.service`), tiến trình chết ngay lúc khởi động với tín hiệu `SIGABRT` (`Couldn't find a valid ICU package installed on the system`), đồng thời bước kiểm tra `systemctl is-active` trong installer cần xử lý sạch trạng thái lỗi thực tế.
+
+**Nguyên nhân:**  
+Image Debian 13 minimal trên board nhúng RV1126B đã lược bỏ gói `libicu*` để tiết kiệm dung lượng (`ilocker-fb.service` cũng chạy ở chế độ invariant). Mặc định .NET 8 yêu cầu thư viện hệ thống `libicu` ngay cả khi publish `--self-contained true` nếu không bật globalization invariant mode.
+
+**Cách xử lý:**  
+1. Thêm `<InvariantGlobalization>true</InvariantGlobalization>` vào `IPGS.RemoteControl.ArmDrmAgent/IPGS.RemoteControl.ArmDrmAgent.csproj`.
+2. Bổ sung `Environment=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` vào `BuildArmDrmSystemdUnit` trong `ZcuRemoteInstallerService.cs` để bảo vệ kép ở mức systemd unit.
+3. Sửa kiểm tra `systemctl is-active` trong `ZcuRemoteInstallerService.cs` và bổ sung assertion vào `TC_INST_05_BuildArmDrmSystemdUnit_ContainsRequiredMemoryTuningAndRootExec` (`ArmDrmInstallerTests.cs`).
+
+**Lần đầu gặp:** WF-FEATURE / Step 04 `PLAN-arm64-drm-agent-2026-11-18` (2026-11-18)
+
+---
+
+## G044 — Lệch ABI `drmModeFB2` trên `libdrm.so.2` (`2.124.0` `aarch64`) thiếu trường `uint Flags` ở offset `24` (sau `ulong Modifier`)
+
+**Ngày phát hiện:** 2026-11-18  
+**Môi trường:** Linux `aarch64` (LP64), `libdrm.so.2` (`2.124.0`) trên Rockchip RV1126B, `IPGS.RemoteControl.ArmDrmAgent/Interop/LibDrmInterop.cs`
+
+**Vấn đề:**  
+Khi gọi `drmModeGetFB2` trên board RV1126B thật (`192.168.21.59`), các mảng `Handles[4]`, `Pitches[4]`, `Offsets[4]` bị đọc lệch 4 byte, làm sai buffer handle/stride khi export DMA-BUF qua `drmPrimeHandleToFD`.
+
+**Nguyên nhân:**  
+Trong header `xf86drmMode.h` của `libdrm` (`2.124.0` `aarch64`), `struct _drmModeFB2` đặt trường `uint32_t flags` (dùng cho cờ như `DRM_MODE_FB_MODIFIERS = 0x2`) ngay sau `uint64_t modifier` tại **offset 24**, trước `handles[4]` (offset 28), `pitches[4]` (offset 44), `offsets[4]` (offset 60). Định nghĩa C# ban đầu bỏ sót trường `Flags` khiến toàn bộ các mảng phía sau bị dịch ngược 4 byte.
+
+**Cách xử lý:**  
+1. Bổ sung `public uint Flags;` ngay sau `public ulong Modifier;` trong `LibDrmInterop.DrmModeFB2` (`IPGS.RemoteControl.ArmDrmAgent/Interop/LibDrmInterop.cs`).
+2. Bổ sung unit test `TC_DRM_11_DrmModeFB2_LayoutMatchesLibdrm2AbiOnAarch64` trong `IPGS.RemoteControl.Tests/ArmDrmAgentTests.cs` dùng `Marshal.OffsetOf` khóa cứng offset `Modifier=16`, `Flags=24`, `Handles=28`, `Pitches=44`, `Offsets=60`.
+
+**Lần đầu gặp:** WF-FEATURE / Step 04 `PLAN-arm64-drm-agent-2026-11-18` (2026-11-18)
+
+---
+
+## G045 — Màn hình remote bị đen khi bật camera trên RV1126B do kiến trúc 2 DRM Planes (`Plane 74 NV12` `zpos=0` + `Plane 59 AR24` `alpha=0` `zpos=1`) và thiếu `DRM_CLIENT_CAP_ATOMIC`
+
+**Ngày phát hiện:** 2026-11-18  
+**Môi trường:** Rockchip RV1126B-P EVB V14 (`aarch64`, `/dev/dri/card0`, CRTC `73`, `800×1280`), `ILocker.App` (`ILocker.DrmOutput.dll`), `IPGS.RemoteControl.ArmDrmAgent` (`DrmScreenCapturer.cs`, `DrmPixelConverter.cs`, `LibDrmInterop.cs`)
+
+**Vấn đề:**  
+Khi mở màn hình nhận diện khuôn mặt / camera (`FaceIdentityViewModel`) trên board `192.168.21.59`, màn hình thật vẫn hiển thị video camera live + giao diện Avalonia bình thường, nhưng luồng màn hình remote xem từ CCU lại bị đen sì tại vùng camera (hoặc toàn màn hình camera).
+
+**Nguyên nhân:**  
+1. `ILocker.App` kết xuất đồng thời bằng **2 DRM planes** trên CRTC `73`:
+   - `Plane 74` (`type=0` Overlay, `zpos=0`, BT.601 limited): luồng video camera do `ILocker.DrmOutput.dll` commit trực tiếp ở định dạng **`NV12`** (`800×1280`, `pitch=832`, `offset[1]=1064960`) qua `drmModeAddFB2` + `drmModeAtomicCommit`.
+   - `Plane 59` (`type=1` Primary, `zpos=1`, `pixel blend mode=0` Pre-multiplied, `alpha=65535`): lớp Avalonia UI (`AR24`, `800×1280`, `pitch=3200`) đục lỗ trong suốt `alpha=0` (`[0,0,0,0]`) tại vùng hiển thị camera để lộ `Plane 74` bên dưới.
+2. Nếu capturer chỉ đọc `crtc.BufferId` (chỉ trỏ `Plane 59` Primary) hoặc không bật `DRM_CLIENT_CAP_ATOMIC = 3` khi mở `/dev/dri/card0`, driver không trả đầy đủ atomic plane properties (`FB_ID`, `CRTC_ID`, `CRTC_*`, `SRC_*`, `zpos`, `alpha`, `pixel blend mode`, `COLOR_ENCODING`, `COLOR_RANGE`). Khi đó vùng `alpha=0` (`[0,0,0,0]`) trên `Plane 59` được `JpegEncoder` mã hóa với `SKAlphaType.Opaque` thành màu đen thuần, che mất hoàn toàn camera từ `Plane 74`.
+
+**Cách xử lý:**  
+1. Bật cả `DRM_CLIENT_CAP_UNIVERSAL_PLANES = 2` và `DRM_CLIENT_CAP_ATOMIC = 3` trong `DrmScreenCapturer.TryBindActiveOutput`; cache trước `_planeIds` và `_propMetaCache` trong `Initialize()`.
+2. Thu thập mọi active plane thuộc `_crtcId` (`FB_ID != 0`), sắp xếp tăng dần theo `(Zpos, PlaneId)` (`SortActivePlanes`), giữ **Fast Path** (`ShouldUseSinglePlaneFastPath`) khi chỉ có 1 plane RGB full-screen không crop/scale và `alpha == 65535`.
+3. Khi có nhiều plane hoặc `NV12`/`NV21`: xóa buffer đích về đen đục `(0,0,0,255)` rồi composite từng plane theo thứ tự `zpos` bằng integer fixed-point (`DrmPixelConverter.CompositePlaneToBgra8888`, hỗ trợ cả 1 hoặc 2 GEM handles `Handles[0..1]` và các chế độ `PreMultiplied`/`Coverage`/`None`), luôn giải phóng `DrmModeFreeObjectProperties`/`DrmModeFreeFB2`/`CloseFb2Handles`/`Munmap`/`Close(primeFd)` trong `try/finally`.
+
+**Lần đầu gặp:** WF-BUGFIX / `PLAN-arm64-drm-camera-overlay-2026-11-18` (2026-11-18)
+
+---
+
+## G046 — Lỗi SFTP `/home/root` không tồn tại khi SSH user `root` + treo `dpkg -i` với conffile (`/etc/default/ilocker`) nếu thiếu `DEBIAN_FRONTEND=noninteractive --force-confdef --force-confold` và chạy `sudo` khi `id -u == 0`
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Board ARM64 RV1126B (`192.168.21.59`, `192.168.21.33`), Debian GNU/Linux 13 (`trixie`), SSH user `root`, gói `ilocker` (`/etc/default/ilocker`, `ilocker-fb.service`), `IPGS.RemoteControl.CcuClient/RemoteAppInstallService.cs`, `IPGS.RemoteControl.CcuUI/Views/RemoteAppInstallWindow.axaml.cs`
+
+**Vấn đề:**  
+1. Khi cài ứng dụng qua SSH với tài khoản `root`, bước upload SFTP báo lỗi `No such file` vì hardcode `/home/root/<file>` (trong khi home của `root` là `/root`), còn lệnh cài đặt chạy `$HOME/<file>` bị lệch đường dẫn và không dọn file tạm sau cài.
+2. Board Debian 13 tối giản không cài `sudo` (hoặc không cần `sudo` khi `id -u == 0`), nên mọi lệnh `sudo -S -p '' ...` thất bại ngay.
+3. Gói `ilocker` có conffile `/etc/default/ilocker` đã chỉnh sửa trước trên máy đích; chạy `dpkg -i` thiếu cờ non-interactive sẽ kẹt prompt xác nhận ghi đè conffile trong phiên SSH. Ngoài ra `ilocker` chưa có trong `LinuxListAppsCommand`, `LaunchAsync` chưa ưu tiên restart systemd `.service` unit (`ilocker-fb.service`), và `OnLaunchClick` không truyền `SudoPassword`.
+
+**Nguyên nhân:**  
+- `RemoteAppInstallService.cs` trước đây giả định mọi Linux user đều có thư mục `/home/{username}`, luôn có `sudo`, và cài `.deb` tương tác bằng `dpkg -i` trần.
+- `sudo` mặc định bật `env_reset` nên đặt `DEBIAN_FRONTEND=noninteractive` trước `sudo` sẽ bị nuốt mất biến môi trường.
+
+**Cách xử lý:**  
+1. Dùng `DetectIsRoot(ssh)` (`id -u == 0`): khi `isRoot == true`, bỏ hoàn toàn tiền tố `sudo -S -p ''` và không ghi mật khẩu vào STDIN (`ResolveEffectiveSudoPassword`, `RunSudoCommand(..., isRoot: isRoot)`).
+2. Upload SFTP theo `sftp.WorkingDirectory` qua `ResolveLinuxUploadPath` (fallback `/tmp` nếu không hợp lệ/không tồn tại), dùng `ShellQuote.GetParentSftpPath` thay `Path.GetDirectoryName`, và xóa file tạm trong `finally` bằng `BuildLinuxCleanupUploadedFileCommand` (chỉ xóa khi `!useRemoteFile`).
+3. Với non-root dùng `sudo -S -p '' env DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold -i "..."`; với `root` bỏ `sudo -S -p ''`. Đã xác thực thực tế trên `192.168.21.33` với gói test có conffile sửa trước (`Keeping old config file as default.`, không kẹt prompt).
+4. Thêm `ilocker` vào `LinuxListAppsCommand`, tách `LaunchAsync` (`BuildLinuxLaunchProbeCommand` + `ParseLinuxLaunchProbeResult` + `BuildLinuxServiceRestartCommand`) ưu tiên unit `.service` `enabled`/`active` (`ilocker-fb.service`), và truyền `ResolveSudoPassword` trong `RemoteAppInstallWindow.OnLaunchClick`.
+
+**Lần đầu gặp:** WF-BUGFIX / `PLAN-fix-remote-app-install-root-2026-11-18` (2026-11-18 / verify 2026-11-19)
+
+---
+
+## G047 — Timeout bắt tay `SSH.NET 2026.0.0` (`mlkem768x25519-sha256`) + `OpenSSH_10.0p2 Debian 13` `PerSourcePenalties` qua cầu Wi-Fi↔Ethernet PMTUD black hole (`end0 mtu 1500`)
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Windows client (`SSH.NET 2026.0.0`) ↔ board Debian 13 `trixie` (`OpenSSH_10.0p2`, interface `end0 mtu 1500` — `192.168.21.59` / `192.168.21.33`) qua cầu Wi-Fi↔Ethernet
+
+**Vấn đề:**  
+1. Khi kết nối SSH từ Windows Wi-Fi tới board Debian 13 (`OpenSSH_10.0p2`), quá trình bắt tay SSH thỉnh thoảng bị timeout `SocketException (10060)`.
+2. Nếu ứng dụng hoặc test retry kết nối SSH quá nhanh liên tiếp sau các phiên lỗi/đóng sớm, `sshd` trên Debian 13 từ chối kết nối với thông báo `"Not allowed at this time"`.
+
+**Nguyên nhân:**  
+1. `OpenSSH_10.0p2` mặc định bật các thuật toán KEX hậu lượng tử có kích thước gói bắt tay lớn (`mlkem768x25519-sha256` / `sntrup761x25519-sha512`). Qua đường truyền Wi-Fi↔Ethernet có **PMTUD black hole** (`ping -f -l 1472` mất 100% gói trong khi `ping -f -l 1400` đạt 0% loss, `end0` trên board cấu hình `mtu 1500`), gói KEX kích thước lớn vượt ngưỡng hiệu dụng đường truyền bị drop âm thầm gây timeout bắt tay (liên quan G005).
+2. `OpenSSH_10.0p2` bật cơ chế `PerSourcePenalties` mặc định: nhiều kết nối từ cùng IP nguồn bị đứt/timeout hoặc đóng bất thường trong thời gian ngắn sẽ bị phạt tạm thời từ chối kết nối (`"Not allowed at this time"`).
+
+**Cách xử lý / Khắc phục (ĐÃ XÁC NHẬN HOẠT ĐỘNG — v4.8, 2026-11-19):**  
+1. **Loại bỏ PQ KEX gói lớn ngay khi khởi tạo trong `SshClientFactory.cs`:**
+   - Bổ sung `PostQuantumKexPrefixes` (`"mlkem"`, `"sntrup"`), `PostQuantumKexAlgorithms` (`"mlkem768x25519-sha256"`, `"sntrup761x25519-sha512"`, `"sntrup761x25519-sha512@openssh.com"`), `IsPostQuantumKex` và `RemovePostQuantumKex(ConnectionInfo)` (có safety guard luôn giữ tối thiểu 1 thuật toán KEX; `RemoveCurve25519` cũng có guard tương tự).
+   - Gọi `RemovePostQuantumKex(client.ConnectionInfo)` ngay đầu `Harden(...)` cho mọi `CreateSsh`/`CreateSftp`: Linux (`OpenSSH_10.0p2` Debian 13) đàm phán `curve25519-sha256` gói nhỏ thay cho `mlkem768x25519-sha256`; riêng `OpenSSH_for_Windows` vẫn loại thêm `curve25519*` qua `ServerIdentificationReceived` để fallback `ecdh-sha2-nistp256`.
+   - **Đo thực tế qua Wi-Fi↔Ethernet trên Debian 13 (`end0 mtu 1500`):** `20/20` kết nối thành công (`5/5` SSH + `5/5` SFTP trên `192.168.21.33` và `5/5` SSH + `5/5` SFTP trên `192.168.21.59`, `SSH 430–1380 ms`, `SFTP 615–670 ms`), **20/20** đàm phán `KEX=curve25519-sha256` (so với timeout `4/4` trước khi sửa).
+2. **Chống mở chồng phiên SSH metrics & đóng phiên sạch trong `ComputerStatusChecker.cs`:**
+   - Bổ sung `InFlightMetricsProbes` (`ConcurrentDictionary<string, byte>`), `BuildMetricsProbeKey`, `TryBeginMetricsProbe`, `EndMetricsProbe` trong `ProbeAsync` để dedupe các lần gọi lặp/song song tới cùng `host:sshPort` (truyền `CancellationToken.None` cho scheduler của `Task.Run` + cleanup `finally` an toàn cancel), đồng thời gọi `if (ssh.IsConnected) ssh.Disconnect();` trong `finally` trước `Dispose()`.
+   - **Đo thực tế `ProbeAsync` (5 lời gọi song song tới `192.168.21.33`):** `5/5` trả `Online` + đúng metrics; `journalctl -u ssh` chỉ ghi nhận **1 phiên SSH metrics duy nhất** (`sshd-session[1698]`) mở và đóng sạch, **0** `Timeout before authentication` / `exceeded LoginGraceTime` / `PerSourcePenalties`.
+3. **Khuyến nghị vận hành bổ sung:** Không retry SSH dồn dập (0ms) khi đường truyền lỗi và cân nhắc dùng dây LAN trực tiếp hoặc hạ MTU nếu vẫn gặp tác vụ gửi gói lớn qua cầu Wi-Fi↔Ethernet có PMTUD black hole (tham khảo thêm G005).
+
+**Lần đầu gặp:** WF-BUGFIX / Step 03 `PLAN-fix-remote-app-install-root-2026-11-18` (2026-11-19) — **Đã khắc phục triệt để:** `PLAN-fix-ssh-pq-kex-pmtud-2026-11-19` (2026-11-19)
+
+---
+
+## G048 — Sụt FPS thảm hại (`1.2 fps`) khi bật camera trên ARM64 RV1126B do vòng lặp đọc từng pixel trực tiếp từ DMA-BUF `mmap` Uncached / Write-Combined
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Rockchip RV1126B-P (`4× Cortex-A53 @ 1608 MHz`, `986.8 MiB` RAM, `800×1280` `DSI-1`), Debian GNU/Linux 13 (`trixie`), `IPGS.RemoteControl.ArmDrmAgent` (`Capture/DrmScreenCapturer.cs`, `Capture/DrmPixelConverter.cs`)
+
+**Vấn đề:**  
+Khi màn hình Kiosk ở trạng thái tĩnh/Home (1 plane RGB), `ArmDrmAgent` stream đạt `14.57–14.7 fps`. Nhưng ngay khi mở màn hình camera (`FaceIdentityViewModel`, `ILocker.App` + `rkipc`), tốc độ stream qua CCU tụt thảm hại xuống chỉ còn **`1.2 fps`**, dù CPU không chạy tác vụ encode nặng bất thường.
+
+**Nguyên nhân:**  
+1. Khi bật camera, CRTC `73` kích hoạt **2 DRM planes** (`Plane 74 NV12` `800×1280`, `pitch=832`, `zpos=0` + `Plane 59 AR24` `800×1280`, `pitch=3200`, `zpos=1`), khiến `DrmScreenCapturer` chuyển từ fast-path `Buffer.MemoryCopy` (`CopyBgraRows`) sang nhánh multi-plane `CompositePlaneToBgra8888`.
+2. Trên Rockchip RV1126B, vùng nhớ `mmap` ánh xạ từ `primeFd` DMA-BUF là **Uncached / Write-Combined**. Các vòng lặp đọc từng pixel/byte trực tiếp từ `mapPtr` (`yRow[sx]`, `uvRow[uvIdx]`, `sU32[xMap[i]]`) hứng độ trễ bus bộ nhớ cực lớn: tốn **`352.82–356.13 ms`** (`~355 ms`) cho `Plane 74 NV12` + **`165.83–229.13 ms`** (`~190 ms`) cho `Plane 59 AR24` (~`522–555 ms/frame` chỉ riêng compositing → `1.2 fps`), đồng thời giữ khóa `primeFd`/`mmap` suốt hơn nửa giây mỗi khung.
+
+**Cách xử lý / Khắc phục (ĐÃ XÁC NHẬN HOẠT ĐỘNG trên `192.168.21.59`, 2026-11-19):**  
+1. **Cached DMA-BUF Staging (`DrmPixelConverter.CopyMappedRowsToStaging` + `DrmScreenCapturer._stagingBuffer0`/`_stagingBuffer1`):**
+   - Dùng `TryComputeDestinationClipAndSourceRowRange` tính dải hàng nguồn `[minSy..maxSy]` thực sự cần hiển thị, sau đó dùng **`Buffer.MemoryCopy`** (tận dụng `memcpy` NEON tuần tự) chép dải hàng vào hai buffer tái sử dụng `_stagingBuffer0` (tối đa `3.91 MiB`, dùng chung tuần tự giữa các plane) và `_stagingBuffer1` (tối đa `0.51 MiB` cho chroma UV) → tăng RAM cố định tối đa **`+4.41 MiB`**, `0` allocation LOH/frame, dọn sạch trong `Dispose()`.
+2. **Đóng `primeFd`/`Munmap`/`DMA_BUF_IOCTL_SYNC` NGAY trước khi xử lý pixel:**
+   - Mọi thao tác chuyển đổi màu/alpha blending chỉ được phép chạy trên mảng cached `_stagingBuffer0`/`_stagingBuffer1` **SAU KHI** đã chạy `IoctlDmaBufSync(END|READ)`, `Munmap`, `Close(primeFd)`, `CloseFb2Handles` / `DrmModeFreeFB2` trong `finally` (giữ tối đa `1` `primeFd` mở tại một thời điểm, `0` leak FD/DMA-BUF).
+3. **1:1 Unscaled Fast-Paths & Hoãn `ClearToOpaqueBlack`:**
+   - Trong `CompositePlaneToBgra8888Core`, khi unscaled 1:1 và `plA == 255`: nhánh `CompositeYuvRows1To1` xử lý cặp 2 pixel `NV12`/`NV21` bỏ `xMap`, nhánh `CompositeRgbRows1To1` đọc `ulong` 2 pixel bỏ qua vùng `alpha == 0` / chép khối `0xFF000000_FF000000UL` cho `AR24`/`XR24`, và chỉ gọi `ClearToOpaqueBlack` khi plane đáy không `CoversScreenOpaquely`.
+4. **Kết quả đo thực tế trên `192.168.21.59`:**
+   - Luồng camera-on tăng từ `1.2 fps` lên **`6.88 FPS`** (client) / **`7.1 fps`** (board `Perf`) trong phiên sạch (`6.15 FPS` / `6.5 fps` khi kèm SSH probe giữa phiên) — nhanh hơn **~5.7×–5.9×** dưới tải nền `ILocker.App` (`~54.5%` CPU) + `rkipc` (`~27.3%` CPU); luồng Idle Home đạt **`14.57 FPS`** / **`14.7 fps`**; `fd_count` ổn định (`144 -> 144`), `dmabuf = 0`, `VmRSS` ổn định (`79800 -> 60856 kB`), `ArmDrmE2ETests` **9/9 PASS**, `C14-ArmDrm` **22/22 PASS**.
+
+**Lần đầu gặp:** WF-FEATURE / WF-PERF `PLAN-arm64-drm-camera-fps-opt-2026-11-19` (2026-11-19)
+
+---
+
+## G049 — `LD_LIBRARY_PATH=/oem/usr/lib` trên RV1126B làm crash `libSkiaSharp.so`, Avalonia DRM ghi đè in-place `Plane 59 AR24` (`95.74%` không đổi `FbId`), và Tier 1 Multi-Core + NEON + `libturbojpeg.so` 2-stage pipeline nâng Camera-On lên `14.03–14.43 FPS` (Home `27.79 FPS`)
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Rockchip RV1126B-P (`192.168.21.59`, `4× Cortex-A53 @ 1608 MHz`, `986.8 MiB` RAM, `800×1280` `DSI-1`), Debian GNU/Linux 13 (`trixie`), `/oem/usr/lib/libturbojpeg.so` (`libjpeg-turbo 2.0.2` ARM64 NEON), `IPGS.RemoteControl.ArmDrmAgent`
+
+**Vấn đề & 3 Phát hiện Thực nghiệm trên Phần cứng (`192.168.21.59`):**  
+1. **Bẫy xung đột ABI `LD_LIBRARY_PATH=/oem/usr/lib` làm crash `libSkiaSharp.so`:**
+   - Trên firmware Rockchip RV1126B, thư viện nén JPEG tăng tốc NEON nằm tại `/oem/usr/lib/libturbojpeg.so`. Tuy nhiên thư mục `/oem/usr/lib` cũng chứa bản `/oem/usr/lib/libfreetype.so.6` cũ của Rockchip SDK.
+   - Nếu thêm `LD_LIBRARY_PATH=/oem/usr/lib` vào environment của `ipgs-remote-agent.service`, dynamic linker của Debian 13 sẽ nạp `/oem/usr/lib/libfreetype.so.6` thay vì `/lib/aarch64-linux-gnu/libfreetype.so.6` khi `libSkiaSharp.so` nạp `/lib/aarch64-linux-gnu/libfontconfig.so.1`, gây lỗi `DllNotFoundException: Unable to load shared library 'libSkiaSharp' ... undefined symbol: FT_Set_Var_Design_Coordinates`.
+2. **Avalonia LinuxFramebuffer/DRM ghi đè (mutate in-place) `Plane 59 AR24` mà không đổi `FbId`:**
+   - Đo telemetry thực nghiệm trên `101` khung hình Camera-On (`FaceIdentityViewModel`) cho thấy `Plane 59 AR24` chỉ xoay vòng 2 framebuffer `[97, 100]` với `fbId_change_rate = 53.00%`, nhưng trong các khung giữ nguyên `FbId` thì tỷ lệ nội dung pixel thay đổi thực tế là **`sameFb_mutation_rate = 95.74% (45/47)`** (`Plane 74 NV12` có `sameFb_mutation_rate = 100.00% (24/24)`). Do đó **tuyệt đối không được** cache hay skip bước staging `Plane 59`/`Plane 74` chỉ dựa trên `FbId`.
+3. **Nút cổ chai tuần tự sau G048 (`6.88 FPS` / `~141 ms/frame`) và giới hạn vật lý của bus DMA-BUF:**
+   - Sau khi G048 đưa dữ liệu vào RAM cached, chu trình tuần tự 1 luồng vẫn tốn `~141 ms/frame`: `stageNv12` (`14.6 ms`) + `convNv12` scalar (`27.8 ms`) + `stageAr24` (`34.9 ms`) + `blendAr24` (`8.3 ms`) + `FrameChangeDetector` (`4.6 ms`, luôn `100% changed` khi bật camera) + `SkiaSharp EncodeJpeg` (`44.3 ms`).
+
+**Cách xử lý / Khắc phục (ĐÃ XÁC NHẬN HOẠT ĐỘNG trên `192.168.21.59`, 2026-11-19):**  
+1. **Nạp `libturbojpeg.so` theo đường dẫn tuyệt đối (`ArmDrmTurboJpegEncoder.cs`):**
+   - **TUYỆT ĐỐI KHÔNG** đặt `LD_LIBRARY_PATH=/oem/usr/lib` trong systemd service (đã kiểm chứng `/proc/<pid>/environ`).
+   - Dùng `NativeLibrary.TryLoad("/oem/usr/lib/libturbojpeg.so", out _libHandle)` (`libturbojpeg.so` chỉ phụ thuộc `libc.so.6` và `ld-linux-aarch64.so.1` chuẩn), gọi `tjCompress2` (`TJPF_BGRX = 3`, `TJSAMP_420 = 2`, `TJFLAG_FASTDCT | TJFLAG_NOREALLOC`) hạ thời gian nén JPEG `800×1280 Q70` từ `44.30 ms` xuống **`~9–18.9 ms`**, đồng thời giữ `JpegEncoder` (`SkiaSharp`) làm fallback tự động an toàn.
+2. **Vector hóa ARM64 NEON (`AdvSimd.Arm64`) & 4× `ulong` Sparse-Alpha (`DrmPixelConverter.cs`):**
+   - Vector hóa `CompositeYuvRows1To1` bằng `AdvSimd.Arm64` (`Vector128<int>`, 8 pixel/lượt, khớp bit-exact **0/4,096,000 byte** với scalar) và unroll 4× `ulong` (8 pixel/lượt) trong `CompositeRgbRows1To1` để nhảy qua 92.97% vùng `alpha == 0` của `Plane 59`.
+3. **Song song hóa Đa nhân (`convNv12_NEON ∥ stageAr24` + `ArmDrmPipelinedBroadcaster` 2-stage `Capture ∥ Encode` + `SkipChangeDetection = hasYuv`):**
+   - Trong `DrmScreenCapturer.cs`: tách riêng `_yuvStagingY`/`_yuvStagingUv` và `_rgbStagingBuffer`; ngay sau khi `Plane 74 NV12` đóng xong `primeFd`, đẩy `CompositeStagedPlane(NV12)` sang persistent worker thread `_yuvWorkerThread` chạy **song song** với `TryStagePlane(Plane 59 AR24)` trên DRM thread, và gắn `SkipChangeDetection = hasYuv` (bỏ qua `FrameChangeDetector` khi camera bật, giữ nguyên tiết kiệm `0 KB/s` khi Home tĩnh).
+   - Trong `ArmDrmPipelinedBroadcaster.cs`: chạy 2-stage async pipeline với 2 buffer ping-pong `_pixelBuffers[0..1]` (`_freeSlots` capacity 2 ↔ `_encodeQueue` capacity 1) để giấu toàn bộ Stage 2 (`libturbojpeg.so` `~9 ms`) song song với Stage 1 (`CaptureIntoBuffer`).
+4. **Kết quả đo thực tế trên `192.168.21.59`:**
+   - **Idle Home (`Plane 59 AR24` động):** tăng từ `14.57 FPS` lên **`27.79 FPS` client / `27.3 fps` board `Perf`** (tăng **~1.91×**).
+   - **Camera-On (`Plane 74 NV12` + `Plane 59 AR24`):** đạt **`14.03–14.43 FPS` ổn định** (`13.91 FPS` Run 1 `24.01s`, `14.03 FPS` Run 2 `24.02s`, `14.25–14.43 FPS` warm windows, đỉnh **`15–16 fps`**, multi-viewer 2 client đồng thời đạt **`13.07 FPS` client / `13.2 fps` board**) — nhanh hơn **>2.05×–2.07×** so với `6.88 FPS` (G048) và **~11.7×–11.9×** so với `1.2 fps` ban đầu, chạm ngưỡng giới hạn vật lý của bus đọc DMA-BUF uncached (`stageNv12 ~28ms + stageAr24 ~35ms + ioctl ~2ms = ~65–70ms/frame`); `dmabuf_count = 0`, `VmRSS = 63,424 kB` (`~61.9 MiB`), `ArmDrmE2ETests` **9/9 PASS**, `C14-ArmDrm` **28/28 PASS**.
+
+**Lần đầu gặp:** WF-FEATURE / WF-PERF `PLAN-arm64-drm-tier1-15fps-opt-2026-11-19` (2026-11-19)
+
+---
+
+## G050 — Lỗi rớt kết nối SFTP `10054 WSAECONNRESET` (`0 bytes`) khi upload `.deb` `141 MB` qua cầu Wi-Fi↔Ethernet PMTUD Black Hole (`end0 mtu 1500` quảng bá `TCP MSS = 1460`) & lỗi `10060 WSAETIMEDOUT` sau 19s khi `UninstallAsync` (`dpkg -P ilocker`) xoá `/opt/ilocker` lúc `ilocker-fb.service` đang mở camera/MPP/NPU gây hard-reset board
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Windows client (`SSH.NET 2026.0.0`, Wi-Fi MTU 1500) ↔ board Rockchip RV1126B-P EVB V14 (`root@192.168.21.33`, Debian GNU/Linux 13 `trixie`, `OpenSSH_10.0p2`, interface `end0 mtu 1500`) qua cầu Wi-Fi↔Ethernet có PMTUD Black Hole ở ngưỡng `> 1466` B (`ping -f -l 1438` 0% loss, `ping -f -l 1472` 100% loss); `IPGS.RemoteControl.CcuClient` (`SshClientFactory.cs`, `RemoteAppInstallService.cs`), `IPGS.RemoteControl.CcuUI` (`RemoteAppInstallWindow.axaml.cs`)
+
+**Vấn đề:**  
+1. **Upload SFTP gói `ilocker_latest_arm64_1.deb` (`148,862,548` bytes = `141.97 MB`) bị treo ở `0 bytes` và đứt kết nối sau đúng 19 giây:**  
+   Ứng dụng báo lỗi Winsock `10054 WSAECONNRESET` (`"An existing connection was forcibly closed by the remote host."`), đồng thời để lại tiến trình `/usr/lib/openssh/sftp-server` mồ côi trên board giữ file `/root/ilocker_latest_arm64_1.deb (deleted)` ở `Size: 0`.
+2. **Gỡ cài đặt `UninstallAsync("ilocker")` (`dpkg -P ilocker`) báo lỗi sau đúng 19 giây ở bước dọn shortcut `.desktop` dù `dpkg -P` đã hoàn tất 100%:**  
+   Sau khi `dpkg -P ilocker` đã ghi `status not-installed ilocker:arm64 <none>`, tại bước `[11:50:52] 🧹 Đang dọn dẹp các shortcut (.desktop) còn sót lại...`, ứng dụng treo đúng 19 giây rồi ném lỗi Winsock `10060 WSAETIMEDOUT` (`"A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond."`).
+
+**Nguyên nhân gốc rễ (Đã xác thực bằng chứng thực nghiệm trên `root@192.168.21.33`):**  
+1. **Root Cause #1 — SFTP Upload `141 MB` đụng PMTUD Black Hole ở `Size: 0` do `end0 mtu 1500` quảng bá `TCP MSS = 1460` và `SftpClient.BufferSize = 32 KB`:**
+   - Dù đã loại bỏ thuật toán KEX hậu lượng tử (`G047`) giúp bắt tay SSH/SFTP gói nhỏ thành công, interface `end0` trên board vẫn có `mtu 1500`, nên kernel Linux quảng bá `TCP MSS = 1460` trong gói `SYN-ACK`.
+   - `SshClientFactory.CreateSftp` trước đây giữ nguyên `BufferSize = 32 KB` (`32,768` bytes) mặc định của `SSH.NET`. Ngay sau khi `sftp.UploadFile` gửi `SSH_FXP_OPEN` (tạo file `0 byte` trên đĩa) và bắt đầu bơm các gói `SSH_FXP_WRITE`, Windows TCP stack phân mảnh luồng ghi thành các IP packet `1500` bytes (`DF=1`). Toàn bộ các gói `1500` bytes này bị cầu Wi-Fi↔Ethernet drop 100% (`> 1466` B).
+   - Sau ~19 giây Windows TCP retransmission timeout, khối `finally` của `InstallAsync` dùng phiên `ssh` điều khiển (vẫn sống vì chỉ gửi gói nhỏ) chạy `rm -f '/root/ilocker_latest_arm64_1.deb'` (làm file trong `/proc/<pid>/fd/3` của `sftp-server` biến thành `(deleted)` ở `Size: 0`), còn socket SFTP bị đóng cưỡng bức với lỗi `10054 WSAECONNRESET`.
+2. **Root Cause #2 — Xoá `/opt/ilocker` khi `ilocker-fb.service` (`ILocker.App`) đang mở camera/MPP/NPU/DRM gây hard-reset board ngay lúc chạy 5 lệnh `find` tuần tự không timeout:**
+   - Khi `dpkg -P ilocker` (và các lệnh `rm -rf /opt/ilocker`) xoá binary/thư viện native đang mmap trong lúc `ILocker.App` (`ilocker-fb.service`) vẫn đang chạy và giữ file descriptors phần cứng camera/MPP/NPU/DRM trên RV1126B, board bị hard-reset ngay thời điểm `dpkg -P` vừa hoàn tất (`12:50:51`) và bước dọn shortcut `.desktop` vừa bắt đầu (`12:50:52`).
+   - Vì `UninstallAsync` trước đây chạy 5 lệnh `RunSudoCommand` rời rạc tuần tự không có `CommandTimeout`, không bọc best-effort cho bước dọn dẹp phụ sau khi `dpkg -P` đã trả về `0`, và không có cơ chế reconnect verify trạng thái package, phiên SSH bị treo chờ TCP retransmission suốt 19 giây rồi văng `SocketException (10060)`, báo gỡ cài đặt thất bại dù package đã được gỡ sạch trên đĩa.
+
+**Cách xử lý / Khắc phục (ĐÃ XÁC NHẬN HOẠT ĐỘNG trên `root@192.168.21.33`, 2026-11-19):**  
+1. **Tự động hạ nóng MTU (`TryClampLinuxMtuForLargeTransfer`) trên phiên `ssh` điều khiển trước khi mở SFTP + Cấu hình `SftpClient` an toàn PMTUD & Retry 3 lần:**
+   - Trong `RemoteAppInstallService.InstallAsync`, trước khi kết nối `SftpClient`, gọi `TryClampLinuxMtuForLargeTransfer` (`BuildLinuxPmtudMtuClampCommand`: dò interface default route qua `ip -4 route show default` và chạy `ip link set dev "$iface" mtu 1400` nếu `mtu > 1400`) ngay trên phiên `ssh` điều khiển gói nhỏ đang mở sẵn. Nhờ đó Linux quảng bá `TCP MSS = 1360` trong `SYN-ACK` của kết nối SFTP kế tiếp, giữ mọi gói IP `<= 1400` B đi lọt 100% qua cầu Wi-Fi↔Ethernet.
+   - Trong `SshClientFactory.Harden<T>`: đặt `KeepAliveInterval = 15s` cho mọi `BaseClient`, và với `SftpClient` đặt `BufferSize = DefaultSftpBufferSize` (`4096u`, hạ xuống `PmtudSafeSftpBufferSize = 1024u` khi retry) cùng `OperationTimeout = 3m`.
+   - Bổ sung `IsTransientSshOrNetworkException` và `ExecuteUploadWithRetry` / `UploadLinuxInstallerWithRetry` (tối đa 3 lần thử; nếu gặp `10054`/`10060`/`SshConnectionException`, tự kết nối lại `ssh` điều khiển, clamp lại MTU `1400`, hạ `BufferSize` xuống `1024u` và upload lại; khối `finally` tự reconnect `ssh` nếu cần để luôn `rm -f` sạch file tạm).
+2. **Dừng systemd service trước khi `dpkg -P` / `dpkg -i`, gộp bước dọn dẹp post-purge best-effort có timeout `20s`, và tự verify khi rớt mạng cuối phiên:**
+   - Trước khi chạy `dpkg -P` (và trước `dpkg -i` khi nâng cấp gói `ilocker`), chạy `BuildLinuxPreUninstallStopServicesCommand` dừng toàn bộ systemd service đang chạy của package (`ilocker-fb.service`) kèm `sync`, triệt tiêu hoàn toàn hiện tượng hard-reset board khi xoá/ghi đè `/opt/ilocker`.
+   - Gộp 5 lệnh dọn `.desktop`/`/opt` sau `dpkg -P` thành 1 lệnh duy nhất `BuildLinuxPostUninstallCleanupCommand` với `commandTimeout = 20s` bọc trong `try/catch` best-effort (`ExecuteLinuxUninstallCore`), đồng thời bổ sung `TryVerifyPackagePurgedAfterDrop` (`BuildLinuxPackageInstalledCheckCommand`) để nếu kết nối đứt đúng giây cuối của `dpkg -P` thì tự kết nối lại kiểm tra package đã purge xong chưa.
+   - Tự động gọi `LoadInstalledPackagesAsync()` trong `RemoteAppInstallWindow.axaml.cs` ngay sau khi cài hoặc gỡ thành công.
+3. **Kết quả kiểm chứng E2E thực tế trên `root@192.168.21.33` với gói thật `ilocker_latest_arm64_1.deb` (`148,862,548` bytes = `141.97 MB`):**
+   - **Install (`141.97 MB`):** Tự động hạ `end0` MTU từ `1500` xuống `1400` (`MTU_BEFORE=1500` → `MTU_AFTER=1400`), upload `141.97 MB` (`0%` → `100%`) với **0 lỗi `10054`**, cài đặt `ilocker (0.1.0.20261119040336)`, xoá sạch file tạm (`UPLOADS_LEFT=NONE`), khởi động `ilocker-fb.service` (`SVC_ACTIVE=active`).
+   - **List & Uninstall (`ilocker`):** `ListInstalledAppsAsync` trả về `[ilocker, python3.13, vim-common]`; `UninstallAsync("ilocker")` dừng `ilocker-fb.service` + `sync`, hoàn tất `dpkg -P ilocker` và dọn sạch `.desktop`/`/opt/ilocker` trong **`34.22 s`** với **0 lỗi `10060`** và **0 reboot board** (`uptime` liên tục), `ListInstalledAppsAsync` sau gỡ chỉ còn `[python3.13, vim-common]`.
+   - **Re-Install & Launch:** Cài lại `ilocker_latest_arm64_1.deb` (`141.97 MB`) + `LaunchAsync("ilocker")` thành công (`SVC_ACTIVE=active`, `PS_SFTP=NONE`, `UPLOADS_LEFT=NONE`).
+
+**Lần đầu gặp:** WF-BUGFIX / `PLAN-fix-remote-app-install-drop-2026-11-19` (2026-11-19)
+
+---
+
+## G051 — Upload SFTP `4 KB` (`DefaultSftpBufferSize = 4096u`) phình CPU `sftp-server` lên `93.9%` (`207 MB` RSS, `~0.095 MB/s` / `~25 phút` cho `141.97 MiB`) trên ARM64 RV1126B — chuyển sang `ScpClient` (`64 KB` buffer + `TryClampLinuxMtuForLargeTransfer` `MTU=1400`) với fallback `SftpClient` (`32 KB` → `1 KB`) đạt `3.43 MB/s` (`41.382 s`, ~36× nhanh hơn)
+
+**Ngày phát hiện:** 2026-11-19  
+**Môi trường:** Windows client (`SSH.NET 2026.0.0`) ↔ board Rockchip RV1126B-P EVB V14 (`root@192.168.21.33`, Debian GNU/Linux 13 `trixie`, `OpenSSH_10.0p2`, interface `end0` clamp từ `mtu 1500` → `1400`); `IPGS.RemoteControl.CcuClient` (`SshClientFactory.cs`, `RemoteAppInstallService.cs`)
+
+**Vấn đề:**  
+Sau khi khắc phục lỗi rớt kết nối `10054` bằng `TryClampLinuxMtuForLargeTransfer` (`MTU = 1400`) và hạ `DefaultSftpBufferSize = 4096u` (`4 KB`), việc upload gói `ilocker_latest_arm64_1.deb` (`148,862,548` bytes = `141.97 MiB`) qua `SftpClient.UploadFile` tuy không còn rớt `0 bytes`, nhưng tốc độ tụt thảm hại xuống chỉ còn **`~0.095 MB/s`** (**`~25 phút`** cho `141.97 MiB`), thậm chí có phiên bị kẹt ở `~29.17 MB` (`30,591,974` bytes) sau ~18 phút.
+
+**Nguyên nhân gốc rễ:**  
+- Với `BufferSize = 4096u` (`4 KB`), `SSH.NET SftpClient.UploadFile` phải băm `148.86 MB` thành **~36.340 gói `SSH_FXP_WRITE` / `SSH_FXP_STATUS` khứ hồi** tuần tự qua kênh SFTP.
+- Trên board nhúng ARM64 RV1126B, tiến trình `/usr/lib/openssh/sftp-server` phải xử lý hàng chục nghìn packet SFTP nhỏ và hàng đợi request, khiến CPU của `sftp-server` phình lên **`93.9%`** và bộ nhớ **RSS tăng vọt lên `207 MB`**, gây nghẽn cổ chai nặng cả CPU lẫn I/O.
+- Ngược lại, `ScpClient` (`SSH.NET 2026.0.0`) truyền luồng thô trực tiếp qua `SSH_MSG_CHANNEL_DATA` (`scp -t`) không có overhead đóng/mở frame `SSH_FXP_WRITE`/`SSH_FXP_STATUS` từng block `4 KB`.
+
+**Cách xử lý / Khắc phục (ĐÃ XÁC NHẬN HOẠT ĐỘNG trên `root@192.168.21.33`, 2026-11-19):**  
+1. **Ưu tiên `ScpClient` (`64 KB` buffer) làm kênh upload chính:**
+   - Trong `SshClientFactory`: thêm `DefaultScpBufferSize = 65536u` (`64 KB`), `CreateScp(...)` (`OperationTimeout = 5 phút`, `KeepAliveInterval = 15s`, `RemotePathTransformation.ShellQuote`, kết hợp `Harden<T>`).
+   - Trong `RemoteAppInstallService`: tách `ResolveLinuxUploadDirectory`, `UploadInstallerViaScp`, và `ExecuteLinuxUploadWithFallback` — luôn gọi `TryClampLinuxMtuForLargeTransfer` (`MTU = 1400` trên tầng TCP) trước, rồi upload bằng `ScpClient` (`64 KB`).
+2. **Nâng `DefaultSftpBufferSize` lên `32768u` (`32 KB`) làm kênh dự phòng (Fallback):**
+   - Nhờ `TryClampLinuxMtuForLargeTransfer` đã xử lý PMTUD Black Hole ở tầng TCP (`MTU = 1400` → `TCP MSS = 1360`), `SftpClient` không còn bị drop bởi cầu Wi-Fi↔Ethernet ở buffer `32 KB`. Chỉ hạ xuống `PmtudSafeSftpBufferSize = 1024u` khi SFTP gặp lỗi mạng tạm thời cần retry.
+3. **Kết quả kiểm chứng E2E thực tế trên `root@192.168.21.33` (`ilocker_latest_arm64_1.deb` = `148,862,548` bytes = `141.97 MiB`):**
+   - Reset `end0` về `mtu 1500` (`MTU_BEFORE: mtu 1500`) trước khi chạy `InstallAsync`.
+   - `InstallAsync` tự clamp `end0` về `mtu 1400` (`MTU_AFTER: mtu 1400`), upload hoàn toàn qua **SCP (`64 KB`)** không cần fallback SFTP: `0%` (`14:06:50.320`) → `100%` (`14:07:31.702`) trong **`41.382 s`** (`42.8 s` toàn pha SCP), tốc độ duy trì **`3.43 MB/s`** (`3.32 MB/s` trung bình pha) — **nhanh gấp ~36×** so với `~25 phút` (`~0.095 MB/s`) của `4 KB` SFTP, **`0` bloat `sftp-server`**, tổng `InstallAsync` (`upload + dpkg -i + post-install`) `151.224 s`, `UPLOADS_LEFT: NONE`, `ilocker-fb`: `active`.
+
+**Lần đầu gặp:** WF-FEATURE / `PLAN-fast-scp-upload-192-168-21-33-2026-11-19` (2026-11-19)
