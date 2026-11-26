@@ -140,7 +140,7 @@ public partial class FileManagerWindow : Window
                 string username = !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek";
                 string password = _profile.SshPassword ?? "";
 
-                var sftp = new SftpClient(host, port, username, password);
+                var sftp = SshClientFactory.CreateSftp(host, port, username, password);
                 sftp.Connect();
                 return sftp;
             });

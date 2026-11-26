@@ -4,7 +4,7 @@
         xmlns:kz="clr-namespace:KztekComponentAvalonia.Controls;assembly=KztekComponentAvalonia"
         xmlns:client="using:IPGS.RemoteControl.CcuClient"
         x:Class="IPGS.RemoteControl.CcuUI.Views.SessionPickerWindow"
-        Title="Chọn máy thêm vào Multi-Remote Dashboard"
+        Title="Chọn máy thêm vào Remote nhiều máy"
         Width="540" Height="500"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
@@ -16,7 +16,7 @@
     <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
       <TextBlock Text="Chọn máy cần theo dõi"
                  Foreground="White" FontSize="15" FontWeight="Bold"/>
-      <TextBlock Text="Chọn một hoặc nhiều máy (giữ Ctrl / bấm để bật-tắt) rồi bấm 'Thêm vào Dashboard'. Máy đã có trong Dashboard không hiển thị ở đây."
+      <TextBlock Text="Chọn một hoặc nhiều máy (giữ Ctrl / bấm để bật-tắt) rồi bấm 'Thêm vào'. Máy đã có trong cửa sổ Remote nhiều máy không hiển thị ở đây."
                  Foreground="#A6ADC8" FontSize="12" TextWrapping="Wrap"/>
     </StackPanel>
 
@@ -43,7 +43,7 @@
         </ListBox>
 
         <TextBlock x:Name="PART_EmptyHint"
-                   Text="Không còn máy nào để thêm — mọi máy đã lưu đều đang có trong Dashboard, hoặc danh sách máy trống."
+                   Text="Không còn máy nào để thêm — mọi máy đã lưu đều đang có trong cửa sổ Remote nhiều máy, hoặc danh sách máy trống."
                    Foreground="#7F849C" FontSize="12" TextWrapping="Wrap"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    Margin="24" IsVisible="False"/>
@@ -54,7 +54,7 @@
     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8"
                 HorizontalAlignment="Right" Margin="0,12,0,0">
       <kz:KzButton x:Name="PART_BtnCancel" Content="Hủy" KzSize="Sm"/>
-      <kz:KzButton x:Name="PART_BtnAdd" Content="+ Thêm vào Dashboard" KzSize="Sm" Classes="kz-primary"/>
+      <kz:KzButton x:Name="PART_BtnAdd" Content="+ Thêm vào" KzSize="Sm" Classes="kz-primary"/>
     </StackPanel>
 
   </Grid>

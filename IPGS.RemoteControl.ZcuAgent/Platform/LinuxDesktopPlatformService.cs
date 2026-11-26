@@ -13,12 +13,16 @@ internal sealed class LinuxDesktopPlatformService : IDesktopPlatformService
 {
     private readonly AgentOptions _options;
     private readonly ILogger<LinuxDesktopPlatformService> _logger;
+    private readonly LinuxPrivacyScreen _privacy;
 
     public LinuxDesktopPlatformService(IOptions<AgentOptions> options, ILogger<LinuxDesktopPlatformService> logger)
     {
         _options = options.Value;
         _logger  = logger;
+        _privacy = new LinuxPrivacyScreen(logger);
     }
+
+    public Task<bool> SetPrivacyModeAsync(bool enabled, CancellationToken ct) => _privacy.SetAsync(enabled, ct);
 
     public string AgentName => "ZcuAgent";
 

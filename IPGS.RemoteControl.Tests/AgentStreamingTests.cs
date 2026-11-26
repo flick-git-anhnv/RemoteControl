@@ -8,6 +8,7 @@ namespace IPGS.RemoteControl.Tests;
 /// Nấc 1 — FPS ZCU: bộ phát hiện khung tĩnh, bộ điều tiết theo mạng, thống kê từng giai đoạn.
 /// Các class này được link thẳng từ project ZcuAgent (xem IPGS.RemoteControl.Tests.csproj).
 /// </summary>
+[Trait("Cluster", "C03-AgentStreaming")]
 public class FrameChangeDetectorTests
 {
     private static byte[] MakeFrame(int width, int height, int stride, byte fill)
@@ -107,6 +108,7 @@ public class FrameChangeDetectorTests
     }
 }
 
+[Trait("Cluster", "C03-AgentStreaming")]
 public class AdaptiveRateControllerTests
 {
     [Fact]
@@ -201,6 +203,7 @@ public class AdaptiveRateControllerTests
     }
 }
 
+[Trait("Cluster", "C03-AgentStreaming")]
 public class StreamStatsTests
 {
     [Fact]

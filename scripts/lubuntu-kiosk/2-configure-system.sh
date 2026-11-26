@@ -422,7 +422,7 @@ fi
 GKS_CONF="$HOME/.config/lxqt/globalkeyshortcuts.conf"
 if [ ! -f "$GKS_CONF" ]; then
     mkdir -p "$HOME/.config/lxqt"
-    for _tmpl in /etc/xdg/lxqt/globalkeyshortcuts.conf/globalkeyshortcuts.conf /etc/xdg/lxqt/globalkeyshortcuts.conf; do
+    for _tmpl in /etc/xdg/lxqt/globalkeyshortcuts.conf; do
         if [ -f "$_tmpl" ]; then
             cp "$_tmpl" "$GKS_CONF"
             echo "  → Đã khởi tạo $GKS_CONF từ mẫu hệ thống $_tmpl."

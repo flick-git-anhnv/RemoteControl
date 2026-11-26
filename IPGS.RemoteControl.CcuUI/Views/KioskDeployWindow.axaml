@@ -3,7 +3,7 @@
         xmlns:controls="clr-namespace:IPGS.RemoteControl.CcuUI.Controls"
         xmlns:kz="clr-namespace:KztekComponentAvalonia.Controls;assembly=KztekComponentAvalonia"
         x:Class="IPGS.RemoteControl.CcuUI.Views.KioskDeployWindow"
-        Title="Kiosk Deploy &amp; OS Config"
+        Title="Thiết lập Kiosk"
         Width="1040" Height="860"
         WindowStartupLocation="CenterOwner"
         CanResize="True">
@@ -13,9 +13,9 @@
     <!-- ── Header ────────────────────────────────────────────────── -->
     <Border Grid.Row="0" Background="{DynamicResource kz.brush.navy.900}" Padding="20,16">
       <StackPanel Spacing="4">
-        <TextBlock Text="Deploy Kiosk Setup"
+        <TextBlock Text="Thiết lập Kiosk"
                    Foreground="White" FontSize="16" FontWeight="Bold" />
-        <TextBlock Text="Cấu hình TỪ XA qua SSH: ẩn Top Bar/Dock, autologin, autostart app kiosk — không cần cài PuTTY"
+        <TextBlock x:Name="PART_TxtHeaderSub" Text="Cấu hình TỪ XA qua SSH: ẩn Top Bar/Dock, autologin, autostart app kiosk — không cần cài PuTTY"
                    Foreground="{DynamicResource app.brush.header.sub}" FontSize="12" />
       </StackPanel>
     </Border>
@@ -35,31 +35,30 @@
           </StackPanel>
         </Border>
 
-        <!-- F28: chọn hệ điều hành máy đích — quyết định script + tham số script nào
-             được gọi (scripts/linux-kiosk = Ubuntu/GNOME, scripts/lubuntu-kiosk =
-             Lubuntu/LXQt). BẮT BUỘC chọn đúng — chọn sai sẽ chạy nhầm script (VD gọi
-             lệnh gsettings/gnome-extensions trên máy Lubuntu không có GNOME → lỗi
-             ngay từ bước đầu, exit 1). -->
-        <StackPanel Spacing="4">
-          <TextBlock Text="Hệ điều hành máy đích:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
-          <ComboBox x:Name="PART_CmbOsFamily" SelectedIndex="0" HorizontalAlignment="Left" MinWidth="260">
-            <ComboBoxItem Content="Ubuntu Desktop (GNOME Shell)"/>
-            <ComboBoxItem Content="Lubuntu (LXQt/Openbox)"/>
-          </ComboBox>
-        </StackPanel>
+        <!-- F28: chọn hệ điều hành máy đích + Sudo password (gọn 2 cột) -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Hệ điều hành máy đích:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
+            <ComboBox x:Name="PART_CmbOsFamily" SelectedIndex="0" HorizontalAlignment="Left" MinWidth="260">
+              <ComboBoxItem Content="Ubuntu Desktop (GNOME Shell)"/>
+              <ComboBoxItem Content="Lubuntu (LXQt/Openbox)"/>
+              <ComboBoxItem Content="Windows 10/11 (Desktop / Kiosk)"/>
+            </ComboBox>
+            <TextBlock x:Name="PART_OsDetectStatus" FontSize="12" TextWrapping="Wrap" Text=""/>
+          </StackPanel>
 
-        <!-- Sudo password -->
-        <StackPanel Spacing="4">
-          <TextBlock Text="Sudo password (để trống nếu giống SSH password):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
-          <TextBox x:Name="PART_SudoPassword" PasswordChar="•" PlaceholderText="Để trống nếu dùng chung với SSH password" Height="36" VerticalContentAlignment="Center"/>
-        </StackPanel>
+          <StackPanel x:Name="PART_PanelSudoPassword" Grid.Column="1" Spacing="4">
+            <TextBlock Text="Sudo password (để trống nếu giống SSH password):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
+            <TextBox x:Name="PART_SudoPassword" PasswordChar="•" PlaceholderText="Để trống nếu dùng chung với SSH password" Height="36" VerticalContentAlignment="Center"/>
+          </StackPanel>
+        </Grid>
 
-        <!-- F22: Reset màu màn hình — công cụ độc lập, không thuộc luồng Deploy -->
-        <Border Background="#F0F9FF" BorderBrush="#BAE6FD" BorderThickness="1" CornerRadius="8" Padding="14">
+        <!-- F22: Reset màu màn hình — chỉ hiển thị cho Ubuntu/Lubuntu -->
+        <Border x:Name="PART_ResetColorCard" Background="#F0F9FF" BorderBrush="#BAE6FD" BorderThickness="1" CornerRadius="8" Padding="14">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Spacing="2">
               <TextBlock Text="Reset màu màn hình (Night Light / Gamma)" FontWeight="Bold" FontSize="13" Foreground="#0369A1"/>
-              <TextBlock x:Name="PART_ResetColorStatus" Text="Dùng khi màn hình ZCU bị ám màu (VD xanh/tím) sau khi đổi session X11↔Wayland." FontSize="11" Foreground="#0284C7" TextWrapping="Wrap"/>
+              <TextBlock x:Name="PART_ResetColorStatus" Text="Dùng khi màn hình máy đích bị ám màu (VD xanh/tím) sau khi đổi session X11↔Wayland." FontSize="11" Foreground="#0284C7" TextWrapping="Wrap"/>
             </StackPanel>
             <kz:KzButton Grid.Column="1" x:Name="PART_BtnResetColor" Content="Reset màu" KzSize="Sm"/>
           </Grid>
@@ -73,130 +72,81 @@
             <TabItem Header="Config máy tính">
               <StackPanel Spacing="12" Margin="16,14,16,10">
 
-                <StackPanel Spacing="4" MaxWidth="320" HorizontalAlignment="Left">
-                  <TextBlock Text="Kiosk user (autologin):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
-                  <kz:KzTextBox x:Name="PART_KioskUser" Text="kztek" />
-                </StackPanel>
-
                 <!-- ── Nút Chọn tất cả / Bỏ chọn tất cả ── -->
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <kz:KzButton x:Name="PART_BtnSelectAll" Content="Chọn tất cả" KzSize="Sm"
-                                ToolTip.Tip="Tick tất cả các ô cấu hình máy tính"/>
-                  <kz:KzButton x:Name="PART_BtnDeselectAll" Content="Bỏ chọn tất cả" KzSize="Sm"
-                                ToolTip.Tip="Bỏ tick tất cả — bỏ tick = khôi phục mặc định hệ thống cho từng mục. 'Cài unclutter' bỏ tick = tắt ẩn con trỏ (giữ package đã cài)."/>
+                  <kz:KzButton x:Name="PART_BtnSelectAll" Content="Chọn tất cả" KzSize="Sm"/>
+                  <kz:KzButton x:Name="PART_BtnDeselectAll" Content="Bỏ chọn tất cả" KzSize="Sm"/>
                 </StackPanel>
 
-                <TextBlock FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,2,0,0">
+                <TextBlock x:Name="PART_TxtToggleHintLinux" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,2,0,0">
                   Mỗi checkbox dưới đây là toggle 2 chiều: <Run FontWeight="Bold" Text="tick = ẩn/tắt"/>, <Run FontWeight="Bold" Text="bỏ tick = hiện lại/bật lại mặc định"/> (không phải "bỏ qua"). Riêng "Cài unclutter" chỉ 1 chiều — bỏ tick không tự gỡ package đã cài.
                 </TextBlock>
+                <TextBlock x:Name="PART_TxtToggleHintWindows" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,2,0,0" IsVisible="False">
+                  Mỗi checkbox là toggle 2 chiều: <Run FontWeight="Bold" Text="tick = áp dụng"/>, <Run FontWeight="Bold" Text="bỏ tick = trả về mặc định Windows"/>. Riêng "Chặn Sleep", "Tự động đăng nhập", "Chặn Windows Update tự khởi động lại" và "Bật tường lửa" chỉ 1 chiều — bỏ tick không tự hoàn tác.
+                </TextBlock>
 
-                <!-- 2 cột: ① Ẩn giao diện GNOME | ② Hành vi máy/màn hình -->
+                <!-- 2 cột: ① Ẩn giao diện GNOME / Windows | ② Hành vi máy/màn hình -->
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="28" Margin="0,4,0,0">
                   <StackPanel Grid.Column="0" Spacing="10">
-                    <TextBlock Text="① Ẩn giao diện GNOME (cần cài extension Just Perfection):" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="PART_TxtGroup1Header" Text="① Ẩn giao diện GNOME (cần cài extension Just Perfection):" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <CheckBox x:Name="PART_ChkHideTopBar" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Ẩn Top Bar (thanh trên cùng GNOME)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ẩn thanh menu ngang trên cùng của màn hình GNOME để phần mềm Kiosk tràn viền không bị vướng." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideTopBar" Text="Ẩn Top Bar (thanh trên cùng GNOME)" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideActivities" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Ẩn nút Activities" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ẩn nút Activities (hoặc chữ Activities) góc trên bên trái, tránh người dùng bấm vào thoát ra màn hình overview." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideActivities" Text="Ẩn nút Activities" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideWorkspace" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Ẩn Workspace Switcher" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ẩn thanh chuyển đổi không gian làm việc (Workspace) khi vào chế độ overview." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideWorkspace" Text="Ẩn Workspace Switcher" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideDash" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Ẩn Dash (icon ứng dụng trong Overview)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ẩn thanh dock chứa các ứng dụng khi mở menu, tránh người dùng mở app ngoài luồng." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideDash" Text="Ẩn Dash (icon ứng dụng trong Overview)" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideUbuntuDock" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Tắt Ubuntu Dock (thanh icon bên cạnh)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Tắt extension ubuntu-dock@ubuntu.com — thanh dock (taskbar) bên cạnh màn hình mặc định của Ubuntu." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideUbuntuDock" Text="Tắt Ubuntu Dock (thanh icon bên cạnh)" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideDesktopIcons" IsChecked="False">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Tắt Desktop Icons (icon trên desktop)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Tắt extension Desktop Icons NG (ding@rastersoft.com) — ẩn mọi icon hiển thị trên màn hình nền. Bỏ tick (giữ bật) để icon shortcut app trên desktop click được (F14)." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideDesktopIcons" Text="Tắt Desktop Icons (icon trên desktop)" VerticalAlignment="Center"/>
                     </CheckBox>
                   </StackPanel>
 
                   <StackPanel Grid.Column="1" Spacing="10">
-                    <TextBlock Text="② Hành vi máy / màn hình:" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="PART_TxtGroup2Header" Text="② Hành vi máy / màn hình:" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold"/>
                     <CheckBox x:Name="PART_ChkInstallUnclutter" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Cài + bật công cụ tự ẩn con trỏ chuột khi không di chuyển, giúp màn hình Kiosk gọn gàng. Bỏ tick = tắt unclutter (con trỏ hiện lại), không gỡ package." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtInstallUnclutter" Text="Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideKeyboard" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Tắt bàn phím ảo GNOME (on-screen keyboard)" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ngăn chặn bàn phím ảo mặc định tự bật lên khi chạm vào ô nhập liệu (hữu ích nếu Kiosk không cần nhập liệu hoặc có bàn phím riêng)." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHideKeyboard" Text="Tắt bàn phím ảo GNOME (on-screen keyboard)" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHotCorner" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Tắt hot corner / notification banner / khóa màn hình" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Vô hiệu hóa tính năng di chuột góc màn hình để mở menu, tắt các popup thông báo và chặn tự động khóa màn hình." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtHotCorner" Text="Tắt hot corner / notification banner / khóa màn hình" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkBlockSleep" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Chặn suspend/sleep khi cắm điện" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ngăn hệ thống tự động rơi vào chế độ ngủ (Sleep/Suspend) hoặc tắt màn hình, đảm bảo Kiosk luôn sáng 24/7." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtBlockSleep" Text="Chặn suspend/sleep khi cắm điện" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkInitialSetup" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Bỏ qua màn hình gnome-initial-setup" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Bỏ qua màn hình thiết lập ban đầu (chọn ngôn ngữ, wifi...) thường tự mở ra ở lần chạy đầu tiên." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtInitialSetup" Text="Bỏ qua màn hình gnome-initial-setup" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkAutologin" IsChecked="True">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Autologin GDM cho Kiosk user ở trên" VerticalAlignment="Center"/>
-                        <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Cấu hình hệ thống tự động đăng nhập vào tài khoản Kiosk ngay khi khởi động mà không cần gõ mật khẩu." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                      </StackPanel>
+                      <TextBlock x:Name="PART_TxtAutologin" Text="Autologin GDM cho user SSH" VerticalAlignment="Center"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkLockWorkspace" IsChecked="True">
                       <StackPanel Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="Khóa còn 1 workspace tĩnh" FontWeight="Normal" VerticalAlignment="Center"/>
-                          <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Ngăn chặn hệ điều hành tạo thêm workspace động, giữ cố định 1 workspace để Kiosk không bị chuyển qua trang trống." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="Chặn gesture 2/3 ngón trên màn cảm ứng bị hiểu thành chuyển workspace, làm app fullscreen &quot;biến mất&quot;"
+                        <TextBlock x:Name="PART_TxtLockWorkspace" Text="Khóa còn 1 workspace tĩnh" FontWeight="Normal" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PART_TxtLockWorkspaceSub" Text="Chặn gesture 2/3 ngón trên màn cảm ứng bị hiểu thành chuyển workspace, làm app fullscreen &quot;biến mất&quot;"
                                    FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
                       </StackPanel>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkLockdownShell" IsChecked="True">
                       <StackPanel Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="Khoá lối thoát kiosk (dconf lock)" FontWeight="Normal" VerticalAlignment="Center"/>
-                          <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Vô hiệu phím Super (mở Activities/tìm kiếm), Alt+F2, Ctrl+Alt+T (Terminal), Alt+Tab, Alt+F4 và chặn đăng xuất/đổi user bằng dconf system-wide + lock — người dùng KHÔNG tự bật lại được. Bỏ tick = gỡ khoá để bảo trì." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="Chặn người dùng mở Activities/tìm kiếm/Terminal, thoát app kiosk hoặc đăng xuất (F09). Bỏ tick khi cần bảo trì máy."
+                        <TextBlock x:Name="PART_TxtLockdownShell" Text="Khoá lối thoát kiosk (dconf lock)" FontWeight="Normal" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PART_TxtLockdownShellSub" Text="Chặn người dùng mở Activities/tìm kiếm/Terminal, thoát app kiosk hoặc đăng xuất (F09). Bỏ tick khi cần bảo trì máy."
                                    FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
                       </StackPanel>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkFirewall" IsChecked="True">
                       <StackPanel Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="Bật tường lửa (ufw)" FontWeight="Normal" VerticalAlignment="Center"/>
-                          <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Cài + bật ufw, LUÔN allow OpenSSH trước khi enable nên không tự khoá mất kết nối SSH đang dùng để deploy. Bỏ tick = ufw disable (giữ nguyên rule để bật lại nhanh)." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="Chỉ mở port cần thiết (SSH + port ZcuAgent), chặn phần còn lại — giảm bề mặt tấn công máy kiosk."
+                        <TextBlock x:Name="PART_TxtFirewall" Text="Bật tường lửa (ufw)" FontWeight="Normal" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PART_TxtFirewallSub" Text="Chỉ mở port cần thiết (SSH + port Remote Agent), chặn phần còn lại — giảm bề mặt tấn công máy kiosk."
                                    FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
                       </StackPanel>
                     </CheckBox>
@@ -219,20 +169,30 @@
             <TabItem Header="Config phần mềm">
               <StackPanel Spacing="12" Margin="12,14,12,10">
 
-                <!-- App exec — editable ComboBox + nút nạp danh sách từ ZCU -->
+                <!-- App exec — AutoCompleteBox hỗ trợ gõ lọc tìm kiếm + nút xem tất cả + nút nạp danh sách -->
                 <StackPanel Spacing="4">
                   <TextBlock Text="App exec (lệnh autostart app):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
-                  <Grid ColumnDefinitions="*,8,Auto">
-                    <kz:KzComboBox Grid.Column="0"
-                                    x:Name="PART_AppExec"
-                                    IsEditable="True"
-                                    PlaceholderText="Nhập lệnh hoặc bấm để nạp danh sách từ máy ZCU..."
-                                    HorizontalAlignment="Stretch"/>
-                    <kz:KzButton Grid.Column="2"
+                  <Grid ColumnDefinitions="*,Auto,8,Auto">
+                    <AutoCompleteBox Grid.Column="0"
+                                     x:Name="PART_AppExec"
+                                     MinimumPrefixLength="0"
+                                     FilterMode="Contains"
+                                     PlaceholderText="Nhập lệnh hoặc gõ tên để lọc danh sách ứng dụng..."
+                                     HorizontalAlignment="Stretch"
+                                     VerticalAlignment="Center"/>
+                    <kz:KzButton Grid.Column="1"
+                                 x:Name="PART_BtnShowAllApps"
+                                 Classes="icon"
+                                 ToolTip.Tip="Xem toàn bộ danh sách ứng dụng đã nạp"
+                                 AutomationProperties.Name="Hiện tất cả app"
+                                 Margin="4,0,0,0">
+                      <controls:LucideIcon Data="{StaticResource ic.chevron-down}" Width="14" Height="14"/>
+                    </kz:KzButton>
+                    <kz:KzButton Grid.Column="3"
                                   x:Name="PART_BtnLoadApps"
                                   Content="Nạp DS"
                                   KzSize="Sm"
-                                  ToolTip.Tip="Kết nối SSH tới máy ZCU, quét danh sách ứng dụng có thể dùng làm kiosk app để chọn. Vẫn có thể nhập tay lệnh vào ô bên trái."/>
+                                  ToolTip.Tip="Kết nối SSH tới máy đích, quét danh sách ứng dụng có thể dùng làm kiosk app để chọn. Vẫn có thể nhập tay lệnh vào ô bên trái."/>
                   </Grid>
                   <!-- Trạng thái nạp danh sách (hiển thị khi đang load hoặc có lỗi) -->
                   <TextBlock x:Name="PART_LoadAppsStatus"
@@ -241,24 +201,15 @@
                 </StackPanel>
 
                 <CheckBox x:Name="PART_ChkSwUpdate" IsChecked="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="Tắt popup + auto-download Software Updater" VerticalAlignment="Center"/>
-                    <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Vô hiệu hóa trình cập nhật phần mềm tự động của hệ điều hành để tránh hiện thông báo che khuất giao diện Kiosk. Bỏ tick = bật lại như mặc định." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                  </StackPanel>
+                  <TextBlock Text="Tắt popup + auto-download Software Updater" VerticalAlignment="Center"/>
                 </CheckBox>
                 <CheckBox x:Name="PART_ChkAutostart" IsChecked="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="Autostart app khi vào desktop" VerticalAlignment="Center"/>
-                    <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Tự động mở phần mềm ngay khi máy tính khởi động vào màn hình chính. Bỏ tick = gỡ autostart. (Ẩn con trỏ chuột nay do ô 'Cài + bật unclutter' ở tab Config máy tính quản lý.)" Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                  </StackPanel>
+                  <TextBlock Text="Autostart app khi vào desktop" VerticalAlignment="Center"/>
                 </CheckBox>
                 <CheckBox x:Name="PART_ChkWatchdog" IsChecked="True">
                   <StackPanel Spacing="1">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="Watchdog: tự khởi động lại app kiosk khi đóng/crash" VerticalAlignment="Center"/>
-                      <controls:LucideIcon Data="{StaticResource ic.info}" ToolTip.Tip="Cài dịch vụ systemd giám sát app kiosk: nếu app bị đóng hoặc crash sẽ tự bật lại sau vài giây, không để lộ màn hình desktop trống. Có giới hạn chống lặp vô hạn nếu app chưa được cài. Khi bật, app do dịch vụ quản lý (không dùng autostart .desktop để tránh chạy 2 lần)." Cursor="Hand" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <TextBlock Text="Nếu app bị tắt/crash sẽ tự bật lại trong vài giây (systemd Restart=always) — tránh lộ desktop trống (F10)."
+                    <TextBlock Text="Watchdog: tự khởi động lại app kiosk khi đóng/crash" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PART_TxtWatchdogSub" Text="Nếu app bị tắt/crash sẽ tự bật lại trong vài giây (systemd Restart=always) — tránh lộ desktop trống (F10)."
                                FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
                   </StackPanel>
                 </CheckBox>

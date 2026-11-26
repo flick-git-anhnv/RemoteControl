@@ -34,10 +34,10 @@
               <StackPanel Grid.Column="0" Spacing="4">
                 <TextBlock Text="Tên máy tính:" FontSize="12" Foreground="#475569" FontWeight="Medium"/>
                 <kz:KzTextBox x:Name="PART_Name"
-                              PlaceholderText="Ví dụ: Máy khách Trạm P01" />
+                              PlaceholderText="Ví dụ: Trạm P01" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="4">
-                <TextBlock Text="Địa chỉ IP Máy khách:" FontSize="12" Foreground="#475569" FontWeight="Medium"/>
+                <TextBlock Text="Địa chỉ IP máy đích:" FontSize="12" Foreground="#475569" FontWeight="Medium"/>
                 <kz:KzTextBox x:Name="PART_Host"
                               PlaceholderText="192.168.x.x" />
               </StackPanel>
@@ -65,9 +65,10 @@
                 <kz:KzTextBox x:Name="PART_SshPort"
                               Text="22" />
               </StackPanel>
-              <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+              <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="8">
+                <kz:KzButton x:Name="PART_BtnTestSsh" Content="Kiểm tra SSH" KzSize="Sm" Classes="kz-outline"
+                             ToolTip.Tip="Thử đăng nhập SSH tới máy đích bằng IP / cổng / user / password đang nhập" />
                 <kz:KzButton x:Name="PART_BtnFetchToken" Content="Lấy token của máy đích" KzSize="Sm"
-                             HorizontalAlignment="Left"
                              ToolTip.Tip="Đọc Token/Cổng của Remote Agent đã cài từ file cấu hình trên máy đích (cần IP + SSH user/password)" />
               </StackPanel>
             </Grid>

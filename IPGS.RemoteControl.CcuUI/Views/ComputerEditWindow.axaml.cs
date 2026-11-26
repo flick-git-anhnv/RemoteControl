@@ -36,8 +36,72 @@ public partial class ComputerEditWindow : Window
         if (this.FindControl<KzButton>("PART_BtnFetchToken") is { } btnFetch)
             btnFetch.Click += OnFetchTokenClick;
 
+        if (this.FindControl<KzButton>("PART_BtnTestSsh") is { } btnTestSsh)
+            btnTestSsh.Click += OnTestSshClick;
+
         if (this.FindControl<KzButton>("PART_BtnSave") is { } btnSave)
             btnSave.Click += OnSaveClick;
+    }
+
+    /// <summary>Thử đăng nhập SSH bằng thông tin đang nhập (chưa cần Lưu) và báo rõ lý do nếu thất bại.</summary>
+    private async void OnTestSshClick(object? sender, RoutedEventArgs e)
+    {
+        var msg = this.FindControl<TextBlock>("PART_FetchTokenMsg");
+        void Show(string text, bool ok)
+        {
+            if (msg == null) return;
+            msg.Text = text;
+            msg.Foreground = ok ? Avalonia.Media.Brushes.Green : Avalonia.Media.Brushes.Red;
+            msg.IsVisible = true;
+        }
+
+        string host = this.FindControl<KzTextBox>("PART_Host")?.Text?.Trim() ?? "";
+        string user = this.FindControl<KzTextBox>("PART_SshUser")?.Text?.Trim() ?? "";
+        string pass = this.FindControl<KzTextBox>("PART_SshPassword")?.Text ?? "";
+        int sshPort = int.TryParse(this.FindControl<KzTextBox>("PART_SshPort")?.Text?.Trim(), out int sp) ? sp : 22;
+
+        if (host.Length == 0 || user.Length == 0)
+        {
+            Show("Cần nhập IP và SSH user/password trước.", false);
+            return;
+        }
+
+        if (sender is KzButton btn) btn.IsEnabled = false;
+        Show($"Đang thử kết nối SSH tới {user}@{host}:{sshPort}...", true);
+        try
+        {
+            string os = await Task.Run(() =>
+            {
+                using var ssh = SshClientFactory.CreateSsh(host, sshPort, user, pass);
+                ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(6);
+                ssh.Connect();
+                try
+                {
+                    return RemoteOsDetector.DetectRemoteOs(ssh) == RemoteOsType.Windows ? "Windows" : "Linux";
+                }
+                finally
+                {
+                    try { ssh.Disconnect(); } catch { /* đã kiểm tra xong */ }
+                }
+            });
+            Show($"Kết nối SSH OK ({user}@{host}:{sshPort}, máy đích: {os}).", true);
+        }
+        catch (Renci.SshNet.Common.SshAuthenticationException)
+        {
+            Show("Tới được máy đích nhưng đăng nhập thất bại: sai SSH user hoặc password.", false);
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            Show($"Không kết nối được tới {host}:{sshPort} (máy tắt, sai IP/cổng hoặc chưa bật SSH): {ex.Message}", false);
+        }
+        catch (Exception ex)
+        {
+            Show("Lỗi SSH: " + ex.Message, false);
+        }
+        finally
+        {
+            if (sender is KzButton b) b.IsEnabled = true;
+        }
     }
 
     private async void OnFetchTokenClick(object? sender, RoutedEventArgs e)

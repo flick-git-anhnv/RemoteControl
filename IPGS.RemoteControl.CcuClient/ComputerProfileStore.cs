@@ -99,6 +99,7 @@ public sealed class ComputerProfileStore : IComputerProfileStore
                 if (profile.SetupAllowedClientIPs != null) existing.SetupAllowedClientIPs = profile.SetupAllowedClientIPs;
                 if (profile.SetupTargetFps.HasValue) existing.SetupTargetFps = profile.SetupTargetFps;
                 if (profile.SetupJpegQuality.HasValue) existing.SetupJpegQuality = profile.SetupJpegQuality;
+                if (profile.SetupMaxConcurrentClients.HasValue) existing.SetupMaxConcurrentClients = profile.SetupMaxConcurrentClients;
             }
             else
             {
@@ -155,7 +156,7 @@ public sealed class ComputerProfileStore : IComputerProfileStore
                 var newProfile = new ComputerProfile
                 {
                     Id = Guid.NewGuid().ToString("N"),
-                    Name = !string.IsNullOrWhiteSpace(name) ? name : $"Máy ZCU ({host})",
+                    Name = !string.IsNullOrWhiteSpace(name) ? name : $"Máy ({host})",
                     Host = host,
                     Port = port,
                     Token = token,
@@ -336,6 +337,7 @@ public sealed class ComputerProfileStore : IComputerProfileStore
         SetupAllowedClientIPs = p.SetupAllowedClientIPs,
         SetupTargetFps = p.SetupTargetFps,
         SetupJpegQuality = p.SetupJpegQuality,
+        SetupMaxConcurrentClients = p.SetupMaxConcurrentClients,
         TlsCertFingerprint = p.TlsCertFingerprint,
         CreatedAt = p.CreatedAt
     };

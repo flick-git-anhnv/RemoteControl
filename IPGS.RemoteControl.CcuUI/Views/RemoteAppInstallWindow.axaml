@@ -14,6 +14,25 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource kz.brush.text}" />
     </Style>
+    <!-- Ô nhật ký nền tối: theme đổi nền Border trong template khi rê chuột/focus → chữ sáng trên nền sáng (mất chữ). Ghim lại nền tối. -->
+    <Style Selector="TextBox.log-console /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:pointerover">
+      <Setter Property="Foreground" Value="#DCD8F0" />
+    </Style>
+    <Style Selector="TextBox.log-console:focus">
+      <Setter Property="Foreground" Value="#DCD8F0" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
@@ -77,7 +96,7 @@
                   </StackPanel>
                 </kz:KzButton>
               </Grid>
-              <TextBlock Classes="muted" Text="Danh sách gồm app có shortcut và các gói kztek / ipgs / kiosk." />
+              <TextBlock Classes="muted" Text="Linux: app có shortcut và các gói kztek / ipgs / kiosk. Windows: app trong Programs and Features (gõ tên hiển thị)." />
             </StackPanel>
           </TabItem>
 
@@ -111,6 +130,7 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="field-label" Text="Nhật ký" />
           <TextBox x:Name="PART_LogConsole"
+                   Classes="log-console"
                    Height="220"
                    Padding="14,12"
                    IsReadOnly="True"

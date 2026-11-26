@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C03-AgentStreaming")]
 public class AdaptiveFpsControllerTests
 {
     [Fact]

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C09-CcuUI")]
 public class SessionRecorderTests
 {
     [Fact]

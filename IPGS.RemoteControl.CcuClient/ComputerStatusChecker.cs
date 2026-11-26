@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Sockets;
 
@@ -18,6 +19,21 @@ public readonly record struct ComputerStatusProbeResult(bool SshReachable, bool 
 /// </summary>
 public static class ComputerStatusChecker
 {
+    private static readonly ConcurrentDictionary<string, byte> InFlightMetricsProbes =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    internal static string BuildMetricsProbeKey(string? host, int sshPort)
+    {
+        string normalizedHost = (host ?? string.Empty).Trim().ToLowerInvariant();
+        int normalizedPort = sshPort > 0 ? sshPort : 22;
+        return $"{normalizedHost}:{normalizedPort}";
+    }
+
+    internal static bool TryBeginMetricsProbe(string probeKey)
+        => InFlightMetricsProbes.TryAdd(probeKey, 0);
+
+    internal static void EndMetricsProbe(string probeKey)
+        => InFlightMetricsProbes.TryRemove(probeKey, out _);
     /// <summary>
     /// Câu lệnh Linux một dòng xuất 3 dòng chuẩn:
     /// Line 1: CPU % (từ mẫu thứ 2 của top để tránh spike lúc boot)
@@ -35,8 +51,8 @@ public static class ComputerStatusChecker
     /// Line 2: RAM <c>usedMb totalMb</c> (từ Win32_OperatingSystem, đổi KB -> MB)
     /// Line 3: Disk <c>usedG totalG pct%</c> (từ Win32_LogicalDisk ổ C:)
     /// </summary>
-    public const string WindowsMetricsPowerShellCommand =
-        "powershell.exe -NoProfile -NonInteractive -Command \"" +
+    public const string WindowsMetricsScript =
+        "$ProgressPreference = 'SilentlyContinue'; " +
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
         "$cpu = (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object -Property LoadPercentage -Average).Average; " +
         "if ($null -eq $cpu) { $cpu = 0 }; " +
@@ -51,9 +67,17 @@ public static class ComputerStatusChecker
         "if ($null -ne $d -and $d.Size -gt 0) { " +
         "$totG = $d.Size / 1GB; $usedG = ($d.Size - $d.FreeSpace) / 1GB; $pct = [int][math]::Round(($usedG / $totG) * 100); " +
         "Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:0.0}G {1:0.0}G {2}%', $usedG, $totG, $pct)) " +
-        "} else { Write-Output '' }\"";
+        "} else { Write-Output '' }";
 
-    /// <summary>Trả về câu lệnh PowerShell thu thập CPU/RAM/Disk trên máy đích Windows.</summary>
+    /// <summary>
+    /// Lệnh gửi qua SSH: truyền script dạng Base64 (UTF-16LE) bằng <c>-EncodedCommand</c> để shell mặc định của
+    /// OpenSSH trên Windows (PowerShell hay cmd) không expand/ăn mất ký tự <c>$</c>, <c>"</c>, <c>'</c> trong script.
+    /// </summary>
+    public static readonly string WindowsMetricsPowerShellCommand =
+        "powershell.exe -NoProfile -NonInteractive -EncodedCommand " +
+        Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(WindowsMetricsScript));
+
+    /// <summary>Trả về câu lệnh PowerShell (đã mã hoá Base64) thu thập CPU/RAM/Disk trên máy đích Windows.</summary>
     public static string BuildWindowsMetricsCommand() => WindowsMetricsPowerShellCommand;
 
     /// <summary>
@@ -158,10 +182,17 @@ public static class ComputerStatusChecker
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var winCmd = ssh.CreateCommand(WindowsMetricsPowerShellCommand);
-            winCmd.CommandTimeout = TimeSpan.FromSeconds(8);
-            string winOut = winCmd.Execute() ?? string.Empty;
-            return ParseMetricsOutput(winOut);
+            var (winOut, winErr, winExit) = SshClientFactory.ExecuteWindowsPowerShell(
+                ssh, WindowsMetricsScript, "metrics", TimeSpan.FromSeconds(15), cacheOnRemote: true);
+            var parsedWin = ParseMetricsOutput(winOut);
+            if (parsedWin.CpuUsage is null && parsedWin.RamUsage is null && parsedWin.DiskUsage is null)
+            {
+                // Không lấy được số liệu (script lỗi trên máy đích) → hiện rõ trên thẻ máy thay vì để trống im lặng.
+                string why = SshClientFactory.SummarizeError(winErr) ?? $"mã thoát {winExit}";
+                System.Diagnostics.Trace.TraceWarning($"[ComputerStatusChecker] Không đọc được CPU/RAM/Disk: {why}");
+                return ((string?)"Không đọc được CPU/RAM/Disk", (string?)null, (string?)null);
+            }
+            return parsedWin;
         }, cancellationToken);
     }
 
@@ -196,34 +227,66 @@ public static class ComputerStatusChecker
 
         if (sshOk && !string.IsNullOrEmpty(profile.SshUsername) && !string.IsNullOrEmpty(profile.SshPassword))
         {
-            _ = Task.Run(async () =>
+            if (!cancellationToken.IsCancellationRequested)
             {
-                try
+                string probeKey = BuildMetricsProbeKey(profile.Host, sshPort);
+                if (TryBeginMetricsProbe(probeKey))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    using var ssh = new Renci.SshNet.SshClient(profile.Host, sshPort, profile.SshUsername, profile.SshPassword);
-                    ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(3);
-                    ssh.Connect();
+                    try
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                cancellationToken.ThrowIfCancellationRequested();
+                                using var ssh = SshClientFactory.CreateSsh(profile.Host, sshPort, profile.SshUsername, profile.SshPassword);
+                                ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(3);
+                                try
+                                {
+                                    ssh.Connect();
 
-                    var (cpu, ram, disk) = await FetchSystemMetricsOverSshAsync(ssh, cancellationToken);
+                                    var (cpu, ram, disk) = await FetchSystemMetricsOverSshAsync(ssh, cancellationToken);
 
-                    // Q11: set qua uiDispatch — setter raise PropertyChanged, không được
-                    // gọi từ thread nền khi có UI binding (nhất quán với ApplyStatusResult).
-                    SetUsages(cpu ?? "", ram ?? "", disk ?? "");
-
-                    ssh.Disconnect();
+                                    // Q11: set qua uiDispatch — setter raise PropertyChanged, không được
+                                    // gọi từ thread nền khi có UI binding (nhất quán với ApplyStatusResult).
+                                    SetUsages(cpu ?? "", ram ?? "", disk ?? "");
+                                }
+                                finally
+                                {
+                                    try
+                                    {
+                                        if (ssh.IsConnected)
+                                            ssh.Disconnect();
+                                    }
+                                    catch
+                                    {
+                                        // Đóng phiên best-effort trước khi Dispose để tránh socket dở dang trên sshd
+                                    }
+                                }
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                // Bị huỷ — bỏ qua có chủ đích.
+                            }
+                            catch (Exception ex)
+                            {
+                                // Q11: không nuốt im lặng — log để chẩn đoán được lỗi SSH.
+                                System.Diagnostics.Trace.TraceWarning(
+                                    $"[ComputerStatusChecker] Lỗi lấy CPU/RAM/Disk qua SSH {profile.Host}:{sshPort}: {ex.Message}");
+                            }
+                            finally
+                            {
+                                EndMetricsProbe(probeKey);
+                            }
+                        }, CancellationToken.None);
+                    }
+                    catch
+                    {
+                        EndMetricsProbe(probeKey);
+                        throw;
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    // Bị huỷ — bỏ qua có chủ đích.
-                }
-                catch (Exception ex)
-                {
-                    // Q11: không nuốt im lặng — log để chẩn đoán được lỗi SSH.
-                    System.Diagnostics.Trace.TraceWarning(
-                        $"[ComputerStatusChecker] Lỗi lấy CPU/RAM/Disk qua SSH {profile.Host}:{sshPort}: {ex.Message}");
-                }
-            }, cancellationToken);
+            }
         }
         else
         {

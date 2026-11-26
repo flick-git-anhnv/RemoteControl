@@ -286,3 +286,9 @@ dist/
 
 # Script/kết quả chẩn đoán cục bộ (có mật khẩu SSH) — KHÔNG commit
 scratch/
+
+# Cấu hình máy đích thật cho test E2E (chứa token)
+e2e-targets.json
+
+# File khoá tạm của LibreOffice/OnlyOffice khi đang mở docx/pdf
+.~lock.*#

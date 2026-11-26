@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using IPGS.RemoteControl.CcuClient;
 using Renci.SshNet;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace IPGS.RemoteControl.CcuUI.Views
@@ -81,13 +82,6 @@ namespace IPGS.RemoteControl.CcuUI.Views
         private string[]? _installedApps;
         private Task? _loadAppsTask;
 
-        // App = gói có shortcut .desktop (app giao diện) + gói kztek/ipgs/kiosk (app riêng có thể không có shortcut).
-        private const string ListAppsCommand =
-            "{ dpkg -S /usr/share/applications/*.desktop /usr/local/share/applications/*.desktop 2>/dev/null " +
-            "| grep -v '^diversion' | cut -d: -f1 | tr ',' '\\n'; " +
-            "dpkg-query -W -f='${binary:Package}\\n' | grep -iE 'kztek|ipgs|kiosk'; } " +
-            "| sed 's/^ *//; s/ *$//; s/:.*$//' | grep -v '^$' | sort -u";
-
         private void LoadInstalledPackagesAsync() => _loadAppsTask = LoadInstalledAppsAsync();
 
         private async Task LoadInstalledAppsAsync()
@@ -95,14 +89,12 @@ namespace IPGS.RemoteControl.CcuUI.Views
             if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser)) { _installedApps = []; return; }
 
             string[] apps = [];
+            RemoteOsType os = RemoteOsType.Linux;
             try
             {
-                apps = await Task.Run(() =>
+                (os, apps) = await _installService.ListInstalledAppsAsync(new RemoteAppInstallOptions
                 {
-                    using var ssh = new SshClient(_sshHost, _sshPort, _sshUser, _sshPassword);
-                    ssh.Connect();
-                    var result = ssh.CreateCommand(ListAppsCommand).Execute();
-                    return result.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                    Host = _sshHost, SshPort = _sshPort, Username = _sshUser, Password = _sshPassword
                 });
             }
             catch
@@ -156,12 +148,24 @@ namespace IPGS.RemoteControl.CcuUI.Views
             flyout.ShowAt(anchor);
         }
 
+        /// <summary>Định dạng bộ cài hợp lệ (khớp RemoteAppInstallService: .deb/.sh/.run cho Linux, .msi/.exe cho Windows).</summary>
+        private static readonly string[] InstallerExtensions = [".deb", ".sh", ".run", ".msi", ".exe"];
+
         private async void OnBrowseAppClick(object? sender, RoutedEventArgs e)
         {
             var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
             {
                 Title = "Chọn file ứng dụng (.deb, .sh, .run, .msi, .exe)",
-                AllowMultiple = false
+                AllowMultiple = false,
+                // Chỉ hiện các định dạng bộ cài hợp lệ (vẫn cho chuyển sang "Tất cả file" nếu cần).
+                FileTypeFilter = new[]
+                {
+                    new Avalonia.Platform.Storage.FilePickerFileType("File cài đặt (.deb, .sh, .run, .msi, .exe)")
+                    {
+                        Patterns = InstallerExtensions.Select(e => "*" + e).ToArray()
+                    },
+                    Avalonia.Platform.Storage.FilePickerFileTypes.All
+                }
             };
 
             var files = await StorageProvider.OpenFilePickerAsync(options);
@@ -185,7 +189,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 return;
             }
 
-            var picker = new RemoteFilePickerWindow(_sshHost, _sshPort, _sshUser, _sshPassword);
+            var picker = new RemoteFilePickerWindow(_sshHost, _sshPort, _sshUser, _sshPassword, InstallerExtensions);
             var path = await picker.ShowDialog<string?>(this);
             if (string.IsNullOrEmpty(path)) return;
 
@@ -195,8 +199,12 @@ namespace IPGS.RemoteControl.CcuUI.Views
             PART_StatusMsg.Text = "";
         }
 
+        internal static string ResolveSudoPassword(string? sudoPasswordInput, string? sshPassword)
+            => string.IsNullOrEmpty(sudoPasswordInput) ? (sshPassword ?? string.Empty) : sudoPasswordInput;
+
         private async void OnLaunchClick(object? sender, RoutedEventArgs e)
         {
+            string sudoPass = ResolveSudoPassword(PART_SudoPassword.Text, _sshPassword);
             string packageName = PART_LaunchPackageName.Text?.Trim() ?? "";
 
             if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser))
@@ -223,6 +231,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 SshPort = _sshPort,
                 Username = _sshUser,
                 Password = _sshPassword,
+                SudoPassword = sudoPass,
                 PackageName = packageName
             };
 
@@ -249,7 +258,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
         private async void OnDeployClick(object? sender, RoutedEventArgs e)
         {
-            string sudoPass = string.IsNullOrEmpty(PART_SudoPassword.Text) ? _sshPassword : PART_SudoPassword.Text;
+            string sudoPass = ResolveSudoPassword(PART_SudoPassword.Text, _sshPassword);
             bool isRemote = !string.IsNullOrEmpty(_remoteInstallerPath);
             string installerPath = isRemote ? _remoteInstallerPath : (PART_AppInstallerPath.Text?.Trim() ?? "");
 
@@ -298,6 +307,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 // Lưu lại lựa chọn
                 _profile.LastAppInstallerPath = installerPath;
                 ComputerProfileStore.Instance.Save(_profile);
+                LoadInstalledPackagesAsync();
             }
             catch (Exception ex)
             {
@@ -316,7 +326,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
         private async void OnUninstallClick(object? sender, RoutedEventArgs e)
         {
-            string sudoPass = string.IsNullOrEmpty(PART_SudoPassword.Text) ? _sshPassword : PART_SudoPassword.Text;
+            string sudoPass = ResolveSudoPassword(PART_SudoPassword.Text, _sshPassword);
             var txtPackageName = this.FindControl<AutoCompleteBox>("PART_UninstallPackageName");
             string packageName = txtPackageName?.Text?.Trim() ?? "";
 
@@ -363,6 +373,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 // Lưu lại lựa chọn
                 _profile.LastUninstallPackage = packageName;
                 ComputerProfileStore.Instance.Save(_profile);
+                LoadInstalledPackagesAsync();
             }
             catch (Exception ex)
             {

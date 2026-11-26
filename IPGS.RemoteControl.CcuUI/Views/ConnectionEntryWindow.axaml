@@ -81,16 +81,16 @@
         </Border>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
           <TextBlock Classes="h-title" Text="IPGS Remote Control" />
-          <TextBlock Classes="h-sub" Text="Quản lý &amp; điều khiển máy khách ZCU" />
+          <TextBlock Classes="h-sub" Text="Quản lý &amp; điều khiển máy đích (Linux / Windows)" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <kz:KzButton x:Name="PART_BtnScanNetwork" Classes="on-dark" ToolTip.Tip="Quét mạng LAN để tìm máy ZCU">
+          <kz:KzButton x:Name="PART_BtnScanNetwork" Classes="on-dark" ToolTip.Tip="Quét mạng LAN để tìm máy đã cài Remote Agent">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <controls:LucideIcon Data="{StaticResource ic.scan-search}" />
               <TextBlock Text="Quét mạng" VerticalAlignment="Center" />
             </StackPanel>
           </kz:KzButton>
-          <kz:KzButton x:Name="PART_BtnMultiRemote" Classes="on-dark" ToolTip.Tip="Xem/điều khiển nhiều máy cùng lúc (Grid View)">
+          <kz:KzButton x:Name="PART_BtnMultiRemote" Classes="on-dark" ToolTip.Tip="Xem/điều khiển nhiều máy cùng lúc — mở các máy đã tick chọn trong danh sách">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <controls:LucideIcon Data="{StaticResource ic.layout-grid}" />
               <TextBlock Text="Remote nhiều máy" VerticalAlignment="Center" />
@@ -127,7 +127,7 @@
       <Grid ColumnDefinitions="Auto,*">
         <controls:LucideIcon Grid.Column="0" Data="{StaticResource ic.info}" Foreground="#1E3A8A" Margin="0,0,10,0" />
         <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center">
-          Nút <Bold>Cài remote</Bold> / <Bold>Setup</Bold> tự bật khi máy đích có SSH. Chưa có? Chạy trên máy đó: <Run FontFamily="{DynamicResource app.font.mono}" Text="sudo apt update &amp;&amp; sudo apt install -y openssh-server &amp;&amp; sudo systemctl enable --now ssh"/>
+          Nút <Bold>Cài remote</Bold> / <Bold>Thiết lập Kiosk</Bold> tự bật khi máy đích có SSH. Chưa có? Chạy trên máy đó: <Run FontFamily="{DynamicResource app.font.mono}" Text="sudo apt update &amp;&amp; sudo apt install -y openssh-server &amp;&amp; sudo systemctl enable --now ssh"/>
         </TextBlock>
       </Grid>
     </Border>
@@ -179,17 +179,17 @@
                   <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Border Classes="status-pill" ToolTip.Tip="{Binding SshStatusTooltip}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                           <Ellipse Width="7" Height="7" VerticalAlignment="Center"
                                    Fill="{Binding SshReachable, Converter={StaticResource NullableBoolToStatusBrushConverter}}" />
-                          <TextBlock Text="SSH" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource kz.brush.neutral.text}" />
+                          <TextBlock Text="SSH" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource kz.brush.neutral.text}" />
                         </StackPanel>
                       </Border>
                       <Border Classes="status-pill" ToolTip.Tip="{Binding AgentStatusTooltip}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                           <Ellipse Width="7" Height="7" VerticalAlignment="Center"
                                    Fill="{Binding AgentReachable, Converter={StaticResource NullableBoolToStatusBrushConverter}}" />
-                          <TextBlock Text="Remote" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource kz.brush.neutral.text}" />
+                          <TextBlock Text="Remote" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource kz.brush.neutral.text}" />
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -266,15 +266,19 @@
                                     IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.package}" /></MenuItem.Icon>
                           </MenuItem>
-                          <MenuItem Header="Setup" Tag="{Binding}" Click="OnItemKioskDeployClick"
+                          <MenuItem Header="Thiết lập Kiosk" Tag="{Binding}" Click="OnItemKioskDeployClick"
                                     IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.sliders-horizontal}" /></MenuItem.Icon>
+                          </MenuItem>
+                          <MenuItem Header="Cấu hình IP" Tag="{Binding}" Click="OnItemNetworkConfigClick"
+                                    IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
+                            <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.wifi}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="Cài lại remote" Tag="{Binding}" Click="OnItemSetupWizardClick"
                                     IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.download}" /></MenuItem.Icon>
                           </MenuItem>
-                          <MenuItem Header="Restart Remote Agent" Tag="{Binding}" Click="OnItemRestartAgentClick"
+                          <MenuItem Header="Khởi động lại Remote Agent" Tag="{Binding}" Click="OnItemRestartAgentClick"
                                     IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.rotate-ccw}" /></MenuItem.Icon>
                           </MenuItem>
@@ -310,7 +314,7 @@
                      FontSize="15"
                      FontWeight="SemiBold"
                      HorizontalAlignment="Center"/>
-          <TextBlock Text="Bấm 'Thêm máy' hoặc 'Quét mạng' để thêm máy khách."
+          <TextBlock Text="Bấm 'Thêm máy' hoặc 'Quét mạng' để thêm máy đích."
                      Classes="muted"
                      HorizontalAlignment="Center"/>
         </StackPanel>

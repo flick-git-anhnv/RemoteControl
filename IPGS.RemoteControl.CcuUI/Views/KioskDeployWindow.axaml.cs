@@ -25,6 +25,9 @@ namespace IPGS.RemoteControl.CcuUI.Views
         private List<LoadedApp>? _loadedApps;
         private CancellationTokenSource? _loadAppsCts;
 
+        // Kết quả tự nhận diện máy đích (null = chưa dò / dò lỗi → dùng combo chọn tay).
+        private KioskTargetInfo? _target;
+
         // KHÔNG có danh sách gợi ý hardcoded: các tên như "ipgskioskavalonia"/"kioskapp"
         // không đảm bảo tồn tại trên máy ZCU đích — chọn nhầm sẽ deploy autostart trỏ tới
         // binary không tồn tại (F12). Danh sách CHỈ đến từ '🔄 Nạp DS' (quét thật qua SSH).
@@ -47,9 +50,6 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 ? "Đang deploy cho: —"
                 : $"Đang deploy cho: {_sshUser}@{_sshHost}:{_sshPort}";
 
-            if (!string.IsNullOrWhiteSpace(_sshUser))
-                PART_KioskUser.Text = _sshUser;
-
             // App exec để TRỐNG — chỉ điền sau khi nạp danh sách thật từ ZCU
             PART_AppExec.ItemsSource = System.Array.Empty<string>();
             PART_AppExec.Text = "";
@@ -61,14 +61,134 @@ namespace IPGS.RemoteControl.CcuUI.Views
             PART_BtnDeploySoftware.Click += OnDeploySoftwareClick;
             PART_BtnResetColor.Click   += OnResetColorClick;
             PART_BtnLoadApps.Click     += OnLoadAppsClick;
+            PART_BtnShowAllApps.Click  += OnShowAllAppsClick;
+            PART_AppExec.Tapped        += OnAppExecTapped;
             PART_BtnSelectAll.Click    += (_, _) => SetAllConfigMachineCheckboxes(true);
             PART_BtnDeselectAll.Click  += (_, _) => SetAllConfigMachineCheckboxes(false);
+            PART_CmbOsFamily.SelectionChanged += OnCmbOsFamilySelectionChanged;
+
+            // Nhãn mặc định (Ubuntu/GNOME) kèm đúng tên user autologin — đổi lại khi nhận diện / chọn HĐH khác.
+            ApplyOsUiAdaptation(KioskTargetOs.UbuntuGnome);
 
             // Tự động bấm '🔄 Nạp DS' ngay khi mở cửa sổ (nếu đã có đủ thông tin SSH)
             Opened += OnWindowOpened;
         }
 
-        private void OnWindowOpened(object? sender, EventArgs e)
+        private void OnCmbOsFamilySelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            var os = PART_CmbOsFamily.SelectedIndex switch
+            {
+                1 => KioskTargetOs.Lubuntu,
+                2 => KioskTargetOs.Windows,
+                _ => KioskTargetOs.UbuntuGnome
+            };
+            ApplyOsUiAdaptation(os);
+        }
+
+        /// <summary>
+        /// Đổi nhãn + ẩn các tuỳ chọn mà kịch bản deploy của HĐH đó KHÔNG xử lý (tick cũng không có tác dụng):
+        /// <list type="bullet">
+        /// <item>Lubuntu (scripts/lubuntu-kiosk): chỉ có panel, icon desktop, unclutter, sleep, autologin SDDM/LightDM,
+        /// update-notifier, autostart, 1 desktop, khoá phím tắt, watchdog, ufw — không có Activities/Workspace/Dash/Dock/
+        /// bàn phím ảo GNOME/hot corner/gnome-initial-setup.</item>
+        /// <item>Windows (KioskDeployService.GenerateWindowsDeployScript): không có ẩn chuột, bàn phím ảo, Sticky Keys,
+        /// Software Updater.</item>
+        /// </list>
+        /// </summary>
+        private void ApplyOsUiAdaptation(KioskTargetOs os)
+        {
+            bool isWindows = os == KioskTargetOs.Windows;
+            bool isLubuntu = os == KioskTargetOs.Lubuntu;
+            bool isGnome   = !isWindows && !isLubuntu;
+            string user    = string.IsNullOrWhiteSpace(_sshUser) ? "kztek" : _sshUser;
+
+            PART_PanelSudoPassword.IsVisible = !isWindows;
+            PART_ResetColorCard.IsVisible = !isWindows;
+            PART_TxtToggleHintLinux.IsVisible = !isWindows;
+            PART_TxtToggleHintWindows.IsVisible = isWindows;
+
+            // Chỉ GNOME có các mục này; Windows dùng lại 4 ô đầu cho chính sách Registry tương ứng.
+            PART_ChkHideActivities.IsVisible = !isLubuntu;
+            PART_ChkHideWorkspace.IsVisible  = !isLubuntu;
+            PART_ChkHideDash.IsVisible       = !isLubuntu;
+            PART_ChkHideUbuntuDock.IsVisible = !isLubuntu;
+            PART_ChkInitialSetup.IsVisible   = !isLubuntu;
+            PART_ChkHotCorner.IsVisible      = isGnome;
+            PART_ChkHideKeyboard.IsVisible   = isGnome;
+            PART_ChkInstallUnclutter.IsVisible = !isWindows;
+            PART_ChkSwUpdate.IsVisible       = !isWindows;
+
+            if (isWindows)
+            {
+                PART_TxtHeaderSub.Text = "Cấu hình TỪ XA qua SSH: ẩn Taskbar, chặn phím tắt, autologin, autostart app kiosk (Registry Policies)";
+                PART_TxtGroup1Header.Text = "① Ẩn giao diện Windows (Registry Policies):";
+                PART_TxtHideTopBar.Text = "Tự động ẩn thanh Taskbar (Auto-hide Taskbar)";
+                PART_TxtHideActivities.Text = "Chặn phím tắt Windows (NoWinKeys: Win+R, Win+E, Win+X...)";
+                PART_TxtHideWorkspace.Text = "Chặn vuốt mép màn hình cảm ứng (AllowEdgeSwipe)";
+                PART_TxtHideDash.Text = "Chặn Action Center & thông báo (DisableNotificationCenter)";
+                PART_TxtHideUbuntuDock.Text = "Chặn hộp thoại Run (NoRun)";
+                PART_TxtHideDesktopIcons.Text = "Ẩn toàn bộ icon trên Desktop (NoDesktop)";
+
+                PART_TxtGroup2Header.Text = "② Hành vi máy / nguồn / bảo mật:";
+                PART_TxtBlockSleep.Text = "Chặn Sleep & tắt màn hình khi cắm điện (Powercfg)";
+                PART_TxtInitialSetup.Text = "Chặn Windows Update tự khởi động lại máy";
+                PART_TxtAutologin.Text = $"Tự động đăng nhập Windows (AutoAdminLogon) cho user {user}";
+                PART_TxtLockWorkspace.Text = "Chặn khóa máy (DisableLockWorkstation / Win+L)";
+                PART_TxtLockWorkspaceSub.Text = "Người dùng không khóa được máy — màn hình khóa không che mất app kiosk.";
+                PART_TxtLockdownShell.Text = "Chặn Task Manager (DisableTaskMgr / Ctrl+Shift+Esc)";
+                PART_TxtLockdownShellSub.Text = "Chặn mở Task Manager để tắt app kiosk. Bỏ tick khi cần bảo trì máy.";
+                PART_TxtFirewall.Text = "Bật tường lửa Windows (Firewall: mở port 22 + 17600)";
+                PART_TxtFirewallSub.Text = "Bật tường lửa cho mọi profile, chỉ mở port SSH (22) và Remote Agent (17600).";
+                PART_TxtWatchdogSub.Text = "Task Scheduler kiểm tra mỗi phút — app bị tắt/crash sẽ được bật lại, tránh lộ desktop trống.";
+            }
+            else if (isLubuntu)
+            {
+                PART_TxtHeaderSub.Text = "Cấu hình TỪ XA qua SSH: ẩn panel LXQt, autologin, autostart app kiosk — không cần cài PuTTY";
+                PART_TxtGroup1Header.Text = "① Ẩn giao diện LXQt:";
+                PART_TxtHideTopBar.Text = "Ẩn thanh panel LXQt";
+                PART_TxtHideDesktopIcons.Text = "Tắt icon trên desktop (pcmanfm-qt)";
+
+                PART_TxtGroup2Header.Text = "② Hành vi máy / màn hình:";
+                PART_TxtInstallUnclutter.Text = "Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)";
+                PART_TxtBlockSleep.Text = "Chặn suspend/sleep & tắt màn hình chờ";
+                PART_TxtAutologin.Text = $"Tự động đăng nhập (SDDM/LightDM) cho user {user}";
+                PART_TxtLockWorkspace.Text = "Khóa còn 1 desktop tĩnh (Openbox)";
+                PART_TxtLockWorkspaceSub.Text = "Tránh lỡ chuyển sang desktop khác làm app fullscreen \"biến mất\"";
+                PART_TxtLockdownShell.Text = "Khoá lối thoát kiosk (phím tắt LXQt / Openbox)";
+                PART_TxtLockdownShellSub.Text = "Chặn Ctrl+Alt+T, Alt+F4, Alt+Tab, phím Super/menu… để không thoát được app kiosk. Bỏ tick khi cần bảo trì máy.";
+                PART_TxtFirewall.Text = "Bật tường lửa (ufw)";
+                PART_TxtFirewallSub.Text = "Luôn giữ SSH, chặn phần còn lại — port Remote Agent do bước \"Cài remote\" tự mở.";
+                PART_TxtWatchdogSub.Text = "Nếu app bị tắt/crash sẽ tự bật lại trong vài giây (systemd Restart=always) — tránh lộ desktop trống (F10).";
+            }
+            else
+            {
+                PART_TxtHeaderSub.Text = "Cấu hình TỪ XA qua SSH: ẩn Top Bar/Dock, autologin, autostart app kiosk — không cần cài PuTTY";
+                PART_TxtGroup1Header.Text = "① Ẩn giao diện GNOME (cần cài extension Just Perfection):";
+                PART_TxtHideTopBar.Text = "Ẩn Top Bar (thanh trên cùng GNOME)";
+                PART_TxtHideActivities.Text = "Ẩn nút Activities";
+                PART_TxtHideWorkspace.Text = "Ẩn Workspace Switcher";
+                PART_TxtHideDash.Text = "Ẩn Dash (icon ứng dụng trong Overview)";
+                PART_TxtHideUbuntuDock.Text = "Tắt Ubuntu Dock (thanh icon bên cạnh)";
+                PART_TxtHideDesktopIcons.Text = "Tắt Desktop Icons (icon trên desktop)";
+
+                PART_TxtGroup2Header.Text = "② Hành vi máy / màn hình:";
+                PART_TxtInstallUnclutter.Text = "Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)";
+                PART_TxtHideKeyboard.Text = "Tắt bàn phím ảo GNOME (on-screen keyboard)";
+                PART_TxtHotCorner.Text = "Tắt hot corner / notification banner / khóa màn hình";
+                PART_TxtBlockSleep.Text = "Chặn suspend/sleep khi cắm điện";
+                PART_TxtInitialSetup.Text = "Bỏ qua màn hình gnome-initial-setup";
+                PART_TxtAutologin.Text = $"Autologin GDM cho user {user}";
+                PART_TxtLockWorkspace.Text = "Khóa còn 1 workspace tĩnh";
+                PART_TxtLockWorkspaceSub.Text = "Chặn gesture 2/3 ngón trên màn cảm ứng bị hiểu thành chuyển workspace, làm app fullscreen \"biến mất\"";
+                PART_TxtLockdownShell.Text = "Khoá lối thoát kiosk (dconf lock)";
+                PART_TxtLockdownShellSub.Text = "Chặn người dùng mở Activities/tìm kiếm/Terminal, thoát app kiosk hoặc đăng xuất (F09). Bỏ tick khi cần bảo trì máy.";
+                PART_TxtFirewall.Text = "Bật tường lửa (ufw)";
+                PART_TxtFirewallSub.Text = "Chỉ mở port cần thiết (SSH + port Remote Agent), chặn phần còn lại — giảm bề mặt tấn công máy kiosk.";
+                PART_TxtWatchdogSub.Text = "Nếu app bị tắt/crash sẽ tự bật lại trong vài giây (systemd Restart=always) — tránh lộ desktop trống (F10).";
+            }
+        }
+
+        private async void OnWindowOpened(object? sender, EventArgs e)
         {
             Opened -= OnWindowOpened;
 
@@ -80,7 +200,59 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 return;
             }
 
+            // Nhận diện HĐH máy đích
+            await DetectTargetOsAsync();
+
             OnLoadAppsClick(this, new RoutedEventArgs());
+        }
+
+        // ── Tự nhận diện HĐH máy đích ─────────────────────────────────────
+
+        private async System.Threading.Tasks.Task DetectTargetOsAsync()
+        {
+            PART_BtnDeployMachine.IsEnabled = false;
+            PART_BtnDeploySoftware.IsEnabled = false;
+            PART_OsDetectStatus.Foreground = Brushes.SlateGray;
+            PART_OsDetectStatus.Text = "Đang nhận diện hệ điều hành máy đích...";
+
+            try
+            {
+                _target = await KioskTargetDetector.DetectAsync(_sshHost, _sshPort, _sshUser, _sshPassword);
+
+                switch (_target.Os)
+                {
+                    case KioskTargetOs.UbuntuGnome:
+                    case KioskTargetOs.Lubuntu:
+                        PART_CmbOsFamily.SelectedIndex = _target.Os == KioskTargetOs.Lubuntu ? 1 : 0;
+                        PART_CmbOsFamily.IsEnabled = false; // đã chắc chắn — không cho chọn lệch
+                        PART_OsDetectStatus.Foreground = Brushes.SeaGreen;
+                        PART_OsDetectStatus.Text = $"Tự nhận diện: {_target.Detail}";
+                        ApplyOsUiAdaptation(_target.Os);
+                        break;
+
+                    case KioskTargetOs.Windows:
+                        PART_CmbOsFamily.SelectedIndex = 2; // Windows 10/11
+                        PART_CmbOsFamily.IsEnabled = false;
+                        PART_OsDetectStatus.Foreground = Brushes.SeaGreen;
+                        PART_OsDetectStatus.Text = $"Tự nhận diện: {_target.Detail} — Đã sẵn sàng deploy kịch bản Windows Kiosk.";
+                        ApplyOsUiAdaptation(KioskTargetOs.Windows);
+                        break;
+
+                    default:
+                        PART_OsDetectStatus.Foreground = Brushes.DarkOrange;
+                        PART_OsDetectStatus.Text = $"Chưa xác định được: {_target.Detail} Hãy chọn tay ở ô trên.";
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _target = null;
+                PART_OsDetectStatus.Foreground = Brushes.DarkOrange;
+                PART_OsDetectStatus.Text = $"Không nhận diện được ({ex.Message}). Hãy chọn tay ở ô trên.";
+            }
+
+            PART_BtnDeployMachine.IsEnabled = true;
+            PART_BtnDeploySoftware.IsEnabled = true;
         }
 
         // ── Task A: Nạp danh sách ứng dụng từ ZCU ────────────────────────
@@ -101,18 +273,21 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
             PART_BtnLoadApps.IsEnabled = false;
             PART_LoadAppsStatus.Foreground = Brushes.SlateGray;
-            PART_LoadAppsStatus.Text = "Đang kết nối SSH và quét danh sách ứng dụng trên máy ZCU...";
+            bool isWin = _target?.Os == KioskTargetOs.Windows || PART_CmbOsFamily.SelectedIndex == 2;
+            PART_LoadAppsStatus.Text = isWin
+                ? "Đang kết nối SSH và quét danh sách ứng dụng trên máy Windows..."
+                : "Đang kết nối SSH và quét danh sách ứng dụng trên máy đích...";
 
             try
             {
                 var apps = await _deployService.LoadKioskAppsAsync(
-                    _sshHost, _sshPort, _sshUser, _sshPassword, ct);
+                    _sshHost, _sshPort, _sshUser, _sshPassword, ct, isWindows: isWin);
 
                 if (apps.Count == 0)
                 {
                     PART_LoadAppsStatus.Foreground = Brushes.DarkOrange;
                     PART_LoadAppsStatus.Text =
-                        "Không tìm thấy ứng dụng nào trên máy ZCU. " +
+                        "Không tìm thấy ứng dụng nào trên máy đích. " +
                         "Bạn có thể nhập tay lệnh vào ô bên trái.";
                     return;
                 }
@@ -171,6 +346,30 @@ namespace IPGS.RemoteControl.CcuUI.Views
             finally
             {
                 PART_BtnLoadApps.IsEnabled = true;
+            }
+        }
+
+        private void OnShowAllAppsClick(object? sender, RoutedEventArgs e)
+        {
+            if (_loadedApps != null && _loadedApps.Count > 0)
+            {
+                PART_AppExec.IsDropDownOpen = false;
+                PART_AppExec.PopulateComplete();
+                PART_AppExec.IsDropDownOpen = true;
+            }
+            else
+            {
+                OnLoadAppsClick(sender, e);
+            }
+        }
+
+        private void OnAppExecTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+        {
+            if (_loadedApps != null && _loadedApps.Count > 0 && !PART_AppExec.IsDropDownOpen)
+            {
+                PART_AppExec.IsDropDownOpen = false;
+                PART_AppExec.PopulateComplete();
+                PART_AppExec.IsDropDownOpen = true;
             }
         }
 
@@ -278,8 +477,12 @@ namespace IPGS.RemoteControl.CcuUI.Views
         private async System.Threading.Tasks.Task RunDeployAsync(bool isMachineTab, Button deployButton, TextBlock tabStatusMsg)
         {
             string sudoPass  = string.IsNullOrEmpty(PART_SudoPassword.Text) ? _sshPassword : PART_SudoPassword.Text;
-            string kioskUser = PART_KioskUser.Text?.Trim() ?? "";
+            string kioskUser = string.IsNullOrWhiteSpace(_sshUser) ? "kztek" : _sshUser;
             string appExec   = GetAppExec();
+
+            // F28: index 0 = Ubuntu/GNOME (mặc định), 1 = Lubuntu/LXQt, 2 = Windows 10/11.
+            bool isLubuntu   = PART_CmbOsFamily.SelectedIndex == 1;
+            bool isWindows   = _target?.Os == KioskTargetOs.Windows || PART_CmbOsFamily.SelectedIndex == 2;
 
             // Tab 2 — Config phần mềm (đọc trước để biết Autostart/Watchdog có cần App exec không)
             bool swUpdate  = PART_ChkSwUpdate.IsChecked == true;
@@ -302,7 +505,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 {
                     tabStatusMsg.Foreground = Brushes.Red;
                     tabStatusMsg.Text = _loadedApps == null
-                        ? "Chưa chọn App exec — bấm 'Nạp DS' để nạp danh sách ứng dụng từ máy ZCU, hoặc nhập tay lệnh."
+                        ? $"Chưa chọn App exec — bấm 'Nạp DS' để nạp danh sách ứng dụng từ máy đích, hoặc nhập tay lệnh."
                         : "Chưa chọn App exec — chọn một mục trong danh sách vừa nạp, hoặc nhập tay lệnh.";
                     PART_StatusMsg.Foreground = Brushes.Red;
                     PART_StatusMsg.Text = tabStatusMsg.Text;
@@ -316,9 +519,9 @@ namespace IPGS.RemoteControl.CcuUI.Views
             {
                 var loaded = _loadedApps.FirstOrDefault(a => a.ExecCommand == appExec);
                 if (loaded == null)
-                    execWarning = $"Lệnh '{appExec}' chưa được kiểm chứng trên máy ZCU — bấm 'Nạp DS' để kiểm tra trước khi deploy.";
+                    execWarning = $"Lệnh '{appExec}' chưa được kiểm chứng trên máy đích — bấm 'Nạp DS' để kiểm tra trước khi deploy.";
                 else if (!loaded.ExistsOnSystem)
-                    execWarning = $"Lệnh '{appExec}' không tìm thấy trên máy ZCU — autostart sẽ đăng ký nhưng app sẽ không chạy được (binary chưa được cài, F12).";
+                    execWarning = $"Lệnh '{appExec}' không tìm thấy trên máy đích — autostart sẽ đăng ký nhưng app sẽ không chạy được (binary chưa được cài, F12).";
             }
 
             // Tab 1 — Config máy tính
@@ -337,8 +540,6 @@ namespace IPGS.RemoteControl.CcuUI.Views
             bool lockWorkspace   = PART_ChkLockWorkspace.IsChecked == true;
             bool lockdownShell   = PART_ChkLockdownShell.IsChecked == true;
             bool firewall        = PART_ChkFirewall.IsChecked == true;
-            // F28: index 0 = Ubuntu/GNOME (mặc định), 1 = Lubuntu/LXQt.
-            bool isLubuntu       = PART_CmbOsFamily.SelectedIndex == 1;
 
             if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser))
             {
@@ -396,6 +597,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 EnableWatchdog        = watchdog,
                 EnableFirewall        = firewall,
                 IsLubuntu             = isLubuntu,
+                IsWindows             = isWindows,
+                TargetOs              = isWindows ? KioskTargetOs.Windows : (isLubuntu ? KioskTargetOs.Lubuntu : KioskTargetOs.UbuntuGnome),
             };
 
             try
@@ -404,7 +607,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
                 tabStatusMsg.Foreground = Brushes.Green;
                 tabStatusMsg.Text = isMachineTab
-                    ? "Deploy Config máy tính hoàn tất! Đã nạp lại giao diện, khởi động lại máy để áp dụng autologin."
+                    ? (isWindows ? "Deploy Config máy tính Windows hoàn tất! Đã nạp lại giao diện." : "Deploy Config máy tính hoàn tất! Đã nạp lại giao diện, khởi động lại máy để áp dụng autologin.")
                     : "Deploy Config phần mềm hoàn tất! Đã áp dụng cấu hình autostart / watchdog phần mềm.";
                 PART_StatusMsg.Foreground = Brushes.Green;
                 PART_StatusMsg.Text = tabStatusMsg.Text;

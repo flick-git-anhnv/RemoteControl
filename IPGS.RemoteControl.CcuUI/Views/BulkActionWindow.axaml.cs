@@ -19,7 +19,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
     public class BulkTaskResult : INotifyPropertyChanged
     {
         public ComputerProfile Profile { get; set; } = null!;
-        public string ComputerName => Profile.Name ?? "Unknown ZCU";
+        public string ComputerName => Profile.Name ?? "Máy chưa đặt tên";
         public string HostAddress => $"{Profile.Host}:{(Profile.SshPort > 0 ? Profile.SshPort : 22)}";
 
         private string _statusText = "Đang chờ...";
@@ -192,13 +192,21 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 return; // or show message
             }
 
+            if (SshCommandHints.IsShutdownCommand(cmdToRun)
+                && !await ConfirmDialog.ShowAsync(this, "Khởi động lại / tắt nhiều máy",
+                    $"Lệnh này sẽ khởi động lại hoặc tắt {_targets.Count} máy đích cùng lúc:\n{cmdToRun}\n\nTiếp tục?",
+                    "Chạy lệnh"))
+            {
+                return;
+            }
+
             await ExecuteBulkActionAsync(async (taskInfo) => 
             {
                 var profile = taskInfo.Profile;
                 ValidateSshProfile(profile); // F05
                 int sshPort = profile.SshPort > 0 ? profile.SshPort : 22;
 
-                using var ssh = new SshClient(profile.Host, sshPort, profile.SshUsername ?? "", profile.SshPassword ?? "");
+                using var ssh = SshClientFactory.CreateSsh(profile.Host, sshPort, profile.SshUsername ?? "", profile.SshPassword ?? "");
                 ssh.Connect();
 
                 // S3: password sudo đi qua stdin của channel, không nhúng vào command line / env
@@ -222,7 +230,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
         {
             var options = new FilePickerOpenOptions
             {
-                Title = "Chọn file để Upload lên tất cả máy",
+                Title = "Chọn file để tải lên tất cả máy",
                 AllowMultiple = true
             };
 
@@ -240,7 +248,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 ValidateSshProfile(profile); // F05
                 int sshPort = profile.SshPort > 0 ? profile.SshPort : 22;
 
-                using var sftp = new SftpClient(profile.Host, sshPort, profile.SshUsername ?? "", profile.SshPassword ?? "");
+                using var sftp = SshClientFactory.CreateSftp(profile.Host, sshPort, profile.SshUsername ?? "", profile.SshPassword ?? "");
                 sftp.Connect();
 
                 string defaultDir = !string.IsNullOrWhiteSpace(sftp.WorkingDirectory)
@@ -254,7 +262,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     string remotePath = ShellQuote.CombineSftpPath(remoteDir, Path.GetFileName(localPath));
                     using var fs = new FileStream(localPath, FileMode.Open, FileAccess.Read);
                     sftp.UploadFile(fs, remotePath, true);
-                    sb.AppendLine($"Đã upload thành công tới: {remotePath}");
+                    sb.AppendLine($"Đã tải lên thành công tới: {remotePath}");
                 }
                 return await Task.FromResult(sb.ToString());
             });
@@ -295,6 +303,17 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
         private async void OnInstallAgentClick(object? sender, RoutedEventArgs e)
         {
+            if (!await ConfirmDialog.ShowAsync(this, "Cài / cập nhật Remote Agent",
+                    $"Cài lại Remote Agent trên {_targets.Count} máy đích? Phiên remote đang mở tới các máy này sẽ bị ngắt vài giây.\n\n" +
+                    "Mỗi máy giữ token, cổng và cấu hình cài lần trước (FPS, chất lượng, số máy, IP cho phép); " +
+                    "máy chưa từng cài từ máy remote dùng cấu hình mặc định.",
+                    "Cài đặt", danger: false))
+            {
+                return;
+            }
+
+            string? publishDir = ZcuSetupWizardWindow.FindPrebuiltZcuAgentPublishDir();
+
             await ExecuteBulkActionAsync(async (taskInfo) =>
             {
                 var profile = taskInfo.Profile;
@@ -314,7 +333,15 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     Username = profile.SshUsername ?? "",
                     Password = profile.SshPassword ?? "",
                     AgentPort = agentPort,
-                    AgentToken = token
+                    AgentToken = token,
+                    // Giữ cấu hình cài lần trước của từng máy (như wizard) thay vì đưa về mặc định.
+                    AllowedClientIPs = !string.IsNullOrWhiteSpace(profile.SetupAllowedClientIPs)
+                        ? profile.SetupAllowedClientIPs
+                        : SshInstallerOptions.DefaultLanAllowedClientIPs,
+                    TargetFps = profile.SetupTargetFps is > 0 ? profile.SetupTargetFps.Value : 30,
+                    JpegQuality = profile.SetupJpegQuality is > 0 ? profile.SetupJpegQuality.Value : 70,
+                    MaxConcurrentClients = profile.SetupMaxConcurrentClients ?? 3,
+                    PublishSourceDir = publishDir
                 }, (msg, _) => { lock (log) log.AppendLine(msg); });
 
                 profile.Token = token;
@@ -351,8 +378,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     Password = profile.SshPassword ?? ""
                 });
                 if (status != "active")
-                    throw new InvalidOperationException($"Restart xong nhưng service ở trạng thái '{status}'.");
-                return "Remote Agent đã restart, trạng thái: active";
+                    throw new InvalidOperationException($"Khởi động lại xong nhưng service ở trạng thái '{status}'.");
+                return "Remote Agent đã khởi động lại, trạng thái: active";
             });
         }
 

@@ -19,10 +19,10 @@ namespace IPGS.RemoteControl.WinAgent.Input;
 internal sealed class Win32KeyboardInjector : IKeyboardInjector
 {
     /// <summary>Phím đã gửi: Unicode (Code = codepoint) hoặc Virtual-Key (Code = VK, Ext = cờ extended).</summary>
-    private readonly record struct Sent(bool Unicode, uint Code, bool Ext);
+    internal readonly record struct Sent(bool Unicode, uint Code, bool Ext);
 
     // ── Bảng keysym X11 → (Virtual-Key, extended). Chỉ gồm các keysym mà CcuUI KeyboardMapper phát ra. ──
-    private static readonly Dictionary<uint, (ushort Vk, bool Ext)> SpecialKeys = BuildSpecialKeys();
+    internal static readonly Dictionary<uint, (ushort Vk, bool Ext)> SpecialKeys = BuildSpecialKeys();
 
     private static Dictionary<uint, (ushort, bool)> BuildSpecialKeys()
     {
@@ -77,6 +77,7 @@ internal sealed class Win32KeyboardInjector : IKeyboardInjector
     private const int MaxPlainEvdev = 88;
 
     private readonly ILogger<Win32KeyboardInjector> _logger;
+    private readonly object _lock = new();
     private readonly Dictionary<uint, Sent> _downKeysyms = new();
     private readonly HashSet<byte> _downRaw = new();
     private readonly HashSet<uint> _downCommandMods = new();
@@ -94,26 +95,31 @@ internal sealed class Win32KeyboardInjector : IKeyboardInjector
     {
         if (!_initialized || _disposed) return;
 
-        Sent sent;
-        if (!isDown && _downKeysyms.TryGetValue(keysym, out var remembered))
-            sent = remembered; // nhả đúng kiểu đã nhấn, kể cả khi trạng thái Ctrl đã đổi giữa chừng
-        else if (!TryResolve(keysym, out sent))
+        lock (_lock)
         {
-            _logger.LogDebug("KeyboardInjector: keysym 0x{Keysym:X} không có ánh xạ Windows — bỏ qua", keysym);
-            return;
+            if (!_initialized || _disposed) return;
+
+            Sent sent;
+            if (!isDown && _downKeysyms.TryGetValue(keysym, out var remembered))
+                sent = remembered; // nhả đúng kiểu đã nhấn, kể cả khi trạng thái Ctrl đã đổi giữa chừng
+            else if (!TryResolve(keysym, out sent))
+            {
+                _logger.LogDebug("KeyboardInjector: keysym 0x{Keysym:X} không có ánh xạ Windows — bỏ qua", keysym);
+                return;
+            }
+
+            if (isDown) _downKeysyms[keysym] = sent; else _downKeysyms.Remove(keysym);
+
+            if (!sent.Unicode && CommandModifierVks.Contains(sent.Code))
+            {
+                if (isDown) _downCommandMods.Add(sent.Code); else _downCommandMods.Remove(sent.Code);
+            }
+
+            Emit(sent, isDown);
         }
-
-        if (isDown) _downKeysyms[keysym] = sent; else _downKeysyms.Remove(keysym);
-
-        if (!sent.Unicode && CommandModifierVks.Contains(sent.Code))
-        {
-            if (isDown) _downCommandMods.Add(sent.Code); else _downCommandMods.Remove(sent.Code);
-        }
-
-        Emit(sent, isDown);
     }
 
-    private bool TryResolve(uint keysym, out Sent sent)
+    internal bool TryResolve(uint keysym, out Sent sent)
     {
         sent = default;
 
@@ -176,17 +182,22 @@ internal sealed class Win32KeyboardInjector : IKeyboardInjector
     {
         if (!_initialized || _disposed || keycode < 8) return;
 
-        if (!TryResolveRaw(keycode, out var vk, out var scan, out var ext))
+        lock (_lock)
         {
-            _logger.LogDebug("KeyboardInjector: keycode X11 {Code} không có ánh xạ scancode Windows — bỏ qua", keycode);
-            return;
-        }
+            if (!_initialized || _disposed || keycode < 8) return;
 
-        if (isDown) _downRaw.Add(keycode); else _downRaw.Remove(keycode);
-        EmitRaw(vk, scan, ext, isDown);
+            if (!TryResolveRaw(keycode, out var vk, out var scan, out var ext))
+            {
+                _logger.LogDebug("KeyboardInjector: keycode X11 {Code} không có ánh xạ scancode Windows — bỏ qua", keycode);
+                return;
+            }
+
+            if (isDown) _downRaw.Add(keycode); else _downRaw.Remove(keycode);
+            EmitRaw(vk, scan, ext, isDown);
+        }
     }
 
-    private static bool TryResolveRaw(byte keycode, out ushort vk, out ushort scan, out bool ext)
+    internal static bool TryResolveRaw(byte keycode, out ushort vk, out ushort scan, out bool ext)
     {
         vk = 0; scan = 0; ext = false;
         var evdev = keycode - 8;
@@ -210,19 +221,24 @@ internal sealed class Win32KeyboardInjector : IKeyboardInjector
 
     public void ReleaseAllKeys()
     {
-        if (!_initialized || _disposed || (_downKeysyms.Count == 0 && _downRaw.Count == 0)) return;
+        if (!_initialized || _disposed) return;
 
-        _logger.LogInformation("KeyboardInjector: releasing {Count} stuck key(s) on session end",
-            _downKeysyms.Count + _downRaw.Count);
+        lock (_lock)
+        {
+            if (!_initialized || _disposed || (_downKeysyms.Count == 0 && _downRaw.Count == 0)) return;
 
-        foreach (var code in _downRaw.ToArray())
-            if (TryResolveRaw(code, out var vk, out var scan, out var ext)) EmitRaw(vk, scan, ext, isDown: false);
-        _downRaw.Clear();
+            _logger.LogInformation("KeyboardInjector: releasing {Count} stuck key(s) on session end",
+                _downKeysyms.Count + _downRaw.Count);
 
-        foreach (var sent in _downKeysyms.Values.ToArray())
-            Emit(sent, isDown: false);
-        _downKeysyms.Clear();
-        _downCommandMods.Clear();
+            foreach (var code in _downRaw.ToArray())
+                if (TryResolveRaw(code, out var vk, out var scan, out var ext)) EmitRaw(vk, scan, ext, isDown: false);
+            _downRaw.Clear();
+
+            foreach (var sent in _downKeysyms.Values.ToArray())
+                Emit(sent, isDown: false);
+            _downKeysyms.Clear();
+            _downCommandMods.Clear();
+        }
     }
 
     private void Send(INPUT[] inputs)

@@ -46,7 +46,7 @@ public enum MessageType : byte
 
     // v2.0 — Phase 6 Enterprise Features
     ChatText    = 0x41,  // C↔S  UTF-8 text message
-    PrivacyMode = 0x42,  // C→S  Boolean: true=blank screen, false=normal
+    PrivacyMode = 0x42,  // C↔S  Boolean: true=che màn hình máy đích, false=bình thường. S→C (agent ≥ 1.3): trạng thái thật sau khi đổi
     ClipboardData = 0x50, // C↔S  UTF-8 text for clipboard sync
     ClipboardGet = 0x56, // C→S  yêu cầu agent gửi ngay clipboard hiện tại của ZCU (sau Ctrl+C trong phiên remote)
     SysInfoReq  = 0x51,  // C→S  Request system info

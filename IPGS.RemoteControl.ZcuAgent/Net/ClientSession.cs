@@ -15,10 +15,10 @@ namespace IPGS.RemoteControl.ZcuAgent.Net;
 /// </summary>
 internal sealed class ClientSession
 {
+    private readonly string            _sessionId;
     private readonly TcpClient         _tcp;
     private readonly string            _remoteIp;
-    private readonly IScreenCapturer   _capturer;
-    private readonly IFrameEncoder     _encoder;
+    private readonly IScreenCaptureBroadcaster _broadcaster;
     private readonly IMouseInjector    _injector;
     private readonly IKeyboardInjector _keyboard;
     private readonly IClipboardService _clipboard;
@@ -54,6 +54,9 @@ internal sealed class ClientSession
     private volatile MonitorInfo? _monitor;
     private FileTransferHandler? _files;
     private List<MonitorInfo> _monitors = [];
+
+    /// <summary>Phiên này đã bật chế độ riêng tư → khi phiên kết thúc phải tắt, không để màn hình máy đích đen mãi.</summary>
+    private bool _privacyOwned;
     private byte[] _cropBuffer = [];
     private readonly byte[] _frameHeaderBuffer = new byte[MessageCodec.HeaderSize + MessageCodec.FrameMetadataHeaderSize];
 
@@ -106,16 +109,17 @@ internal sealed class ClientSession
     private const int InjectWarnMs = 2_000;
 
     public ClientSession(
+        string sessionId,
         TcpClient tcp, string remoteIp,
-        IScreenCapturer capturer, IFrameEncoder encoder,
+        IScreenCaptureBroadcaster broadcaster,
         IMouseInjector injector, IKeyboardInjector keyboard,
         IClipboardService clipboard, IMonitorProvider monitorProvider, IDesktopPlatformService platform,
         AuthManager auth, IOptions<AgentOptions> options, ILogger logger)
     {
+        _sessionId = sessionId;
         _tcp      = tcp;
         _remoteIp = remoteIp;
-        _capturer = capturer;
-        _encoder  = encoder;
+        _broadcaster = broadcaster;
         _injector = injector;
         _keyboard = keyboard;
         _clipboard = clipboard;
@@ -144,7 +148,7 @@ internal sealed class ClientSession
             _files = new FileTransferHandler(_options, _logger, _clipboard, WriteAsync);
 
             using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var captureTask  = RunCaptureSendLoopAsync(sessionCts.Token);
+            var sendTask     = RunBroadcastSendLoopAsync(sessionCts.Token);
             var receiveTask  = RunReceiveLoopAsync(sessionCts.Token);
             // Heartbeat timeout runs in its OWN task (audit L3): if the check lived in the
             // capture loop it could never fire while that loop is blocked in WriteAsync on
@@ -157,10 +161,10 @@ internal sealed class ClientSession
             var clipboardTask = RunClipboardWatchLoopAsync(sessionCts.Token);
 
             // Stop everything when any loop ends
-            await Task.WhenAny(captureTask, receiveTask, watchdogTask, inputTask, clipboardTask);
+            await Task.WhenAny(sendTask, receiveTask, watchdogTask, inputTask, clipboardTask);
             await sessionCts.CancelAsync();
             _inputQueue.Writer.TryComplete();
-            await Task.WhenAll(captureTask, receiveTask, watchdogTask, inputTask, clipboardTask);
+            await Task.WhenAll(sendTask, receiveTask, watchdogTask, inputTask, clipboardTask);
         }
         catch (OperationCanceledException) { /* normal shutdown */ }
         catch (EndOfStreamException ex)
@@ -177,6 +181,12 @@ internal sealed class ClientSession
         }
         finally
         {
+            if (_privacyOwned)
+            {
+                try { await _platform.SetPrivacyModeAsync(false, CancellationToken.None); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Session {IP}: không tắt được chế độ riêng tư", _remoteIp); }
+            }
+
             // Release any stuck keys before closing so the ZCU desktop does not
             // see permanently-pressed modifiers (Shift, Ctrl, Alt, …). TDD §17.4.
             _keyboard.ReleaseAllKeys();
@@ -239,12 +249,13 @@ internal sealed class ClientSession
         // payload: u8 version + u16 nameLen + utf8 name — just accept any v1
         _logger.LogDebug("Session {IP}: HELLO received", _remoteIp);
 
-        var screenSize = _capturer.ScreenSize;
+        var screenSize = _broadcaster.ScreenSize;
         // F02: bump 1.0 → 1.1 khi đã hỗ trợ nhóm tính năng Enterprise (SysInfo/Privacy/
         // Chat/Clipboard). Client so sánh chuỗi này để cảnh báo agent phiên bản cũ
         // (agent 1.0 bỏ qua các message đó âm thầm — protocol v1 không có ACK).
+        // 1.3: chế độ riêng tư che màn hình thật + báo lại trạng thái (PrivacyMode S→C).
         var ackPayload = MessageCodec.EncodeHelloAck(
-            (uint)screenSize.Width, (uint)screenSize.Height, $"{_platform.AgentName}/1.2");
+            (uint)screenSize.Width, (uint)screenSize.Height, $"{_platform.AgentName}/1.3");
         await WriteAsync(MessageType.HelloAck, ackPayload, hsCt);
     }
 
@@ -273,200 +284,64 @@ internal sealed class ClientSession
         await WriteAsync(MessageType.AuthOk, Array.Empty<byte>(), authCt);
     }
 
-    // ── Capture + send loop (producer) ────────────────────────────────────
+    // ── Broadcast send loop (consumer) ────────────────────────────────────
 
-    private async Task RunCaptureSendLoopAsync(CancellationToken ct)
+    private async Task RunBroadcastSendLoopAsync(CancellationToken ct)
     {
-        var frameId = 0L;
-
-        // Nấc 1 — FPS ZCU: chỉ điều tiết theo MẠNG (xem AdaptiveRateController). Khi CPU là giới
-        // hạn, vòng lặp tự chạy liền mạch ở tốc độ nén tối đa (sleep ≤ 0), giữ nguyên chất lượng.
-        // Nấc 1 — FPS ZCU: điều tiết theo mạng (AdaptiveRateController) và tải thực tế của máy (AdaptiveFpsController).
-        var rate = new AdaptiveRateController(_options.TargetFps, _options.JpegQuality, _options.AdaptiveQuality);
-        var fpsController = new AdaptiveFpsController(
-            maxFps: _options.TargetFps,
-            minFps: _options.MinFps,
-            enabled: _options.CpuAdaptive);
-
-        using var sampler = _platform.CreateLoadSampler();
-        if (_options.CpuAdaptive)
-        {
-            sampler.Start(ct);
-        }
-
-        var lastSampledTimestamp = 0L;
-        var lastWriteMs = 0.0;
-
-        // Bỏ qua khung tĩnh: mỗi session một detector riêng → khung đầu tiên luôn được gửi.
-        var detector = _options.SkipUnchangedFrames ? new FrameChangeDetector() : null;
-
-        // Bước 0 — đo đạc từng giai đoạn, ghi log định kỳ.
+        var reader = _broadcaster.Subscribe(_sessionId);
+        var nextPing = Environment.TickCount64 + RemoteControlConstants.PingIntervalMs;
+        var stats = new StreamStats(Environment.TickCount64);
         var perfIntervalMs = Math.Max(0, _options.PerfLogIntervalSec) * 1000L;
-        var stats          = new StreamStats(Environment.TickCount64);
-        var nextPerfLog    = Environment.TickCount64 + perfIntervalMs;
+        var nextPerfLog = Environment.TickCount64 + perfIntervalMs;
 
-        var lastSentMs      = 0L;
-        var unchangedStreak = 0;
-        var sw              = Stopwatch.StartNew();
-        var nextPing        = Environment.TickCount64 + RemoteControlConstants.PingIntervalMs;
-
-        _logger.LogInformation(
-            "Session {IP}: stream {Fps}fps (sàn {MinFps}fps, cpu-adaptive={CpuAdaptive}) q={Q}, net-adaptive={NetAdaptive}, bỏ qua khung tĩnh={Skip}, perf log {Perf}s",
-            _remoteIp, fpsController.MaxFps, fpsController.MinFps, _options.CpuAdaptive, rate.MaxQuality, _options.AdaptiveQuality, detector is not null,
-            _options.PerfLogIntervalSec);
+        _logger.LogInformation("Session {SessionId} ({IP}): broadcast stream started", _sessionId, _remoteIp);
 
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                sw.Restart();
-
-                // PING keepalive (TDD §7). The PONG-timeout check deliberately does NOT
-                // live here — see RunHeartbeatWatchdogAsync (audit L3): this loop can be
-                // blocked inside WriteAsync by a slow reader, so a timeout check placed
-                // here would never fire exactly when it is needed.
                 var now = Environment.TickCount64;
                 if (now >= nextPing)
                 {
-                    await WriteAsync(MessageType.Ping,
-                        MessageCodec.EncodePingPong((ulong)now), ct);
+                    await WriteAsync(MessageType.Ping, MessageCodec.EncodePingPong((ulong)now), ct);
                     nextPing = now + RemoteControlConstants.PingIntervalMs;
                 }
 
-                // Cập nhật tình trạng tải máy ZCU từ MachineLoadSampler (~500ms / mẫu)
-                if (_options.CpuAdaptive)
+                BroadcastFrame frame;
+                using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                waitCts.CancelAfter(RemoteControlConstants.PingIntervalMs);
+
+                try
                 {
-                    var load = sampler.Current;
-                    if (load.TimestampMs > lastSampledTimestamp)
-                    {
-                        lastSampledTimestamp = load.TimestampMs;
-                        if (fpsController.OnSample(load.XLatencyMs, load.CpuPressureAvg10, lastWriteMs))
-                        {
-                            _logger.LogInformation(
-                                "Session {IP}: điều tiết FPS theo TẢI MÁY ({Reason}) → trần {Fps:F1}fps",
-                                _remoteIp, fpsController.LastReason, fpsController.CurrentFps);
-                        }
-                    }
+                    frame = await reader.ReadAsync(waitCts.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // Timeout (màn hình tĩnh) -> lặp tiếp để kiểm tra Ping keepalive
+                    continue;
                 }
 
-                // 1) Capture
                 var t0 = Stopwatch.GetTimestamp();
-                var frame = _capturer.Capture();
-                var captureMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                await WriteFrameJpegDirectAsync(frame.FrameId, frame.TimestampMs, frame.Width, frame.Height, frame.JpegData, ct);
+                var writeMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
 
-                if (frame is not null)
-                {
-                    // 2) Crop theo màn hình đã chọn + so sánh với khung trước
-                    var t1 = Stopwatch.GetTimestamp();
-                    frame = CropToMonitor(frame);
-                    var changed = detector is null || HasFrameChanged(detector, frame);
-                    var compareMs = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+                stats.RecordSent(0, 0, 0, writeMs, frame.JpegData.Length);
 
-                    var nowMs = Environment.TickCount64;
-                    if (!changed && nowMs - lastSentMs < StaticRefreshMs)
-                    {
-                        unchangedStreak++;
-                        stats.RecordSkipped(captureMs, compareMs);
-                    }
-                    else
-                    {
-                        unchangedStreak = 0;
-
-                        // 3) Encode
-                        // NOTE: jpeg is backed by the encoder's reused buffer (audit Q3) —
-                        // consumed synchronously below, before the next EncodeJpeg call.
-                        var t2 = Stopwatch.GetTimestamp();
-                        var jpeg = _encoder.EncodeJpeg(frame, rate.CurrentQuality);
-                        var encodeMs = Stopwatch.GetElapsedTime(t2).TotalMilliseconds;
-
-                        if (jpeg.Length > 0 && jpeg.Length <= _options.MaxFrameBytes)
-                        {
-                            // 4) Write
-                            var tsMs = (uint)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() & 0xFFFF_FFFF);
-                            var t3 = Stopwatch.GetTimestamp();
-                            // Zero-Allocation Streaming (F-ROUND7-1): Stream trực tiếp qua WriteFrameJpegDirectAsync
-                            await WriteFrameJpegDirectAsync(frameId++, tsMs, frame.Width, frame.Height, jpeg, ct);
-                            var writeMs = Stopwatch.GetElapsedTime(t3).TotalMilliseconds;
-
-                            lastWriteMs = writeMs;
-                            lastSentMs = Environment.TickCount64;
-                            stats.RecordSent(captureMs, compareMs, encodeMs, writeMs, jpeg.Length);
-
-                            if (rate.OnFrameWritten(writeMs))
-                            {
-                                _logger.LogInformation(
-                                    "Session {IP}: điều tiết theo MẠNG (ghi {Write:F0}ms, ngưỡng {Slow}ms) → trần {Fps:F1}fps, q={Q}",
-                                    _remoteIp, writeMs, rate.SlowWriteMs, rate.CurrentFps, rate.CurrentQuality);
-                            }
-                        }
-                        else if (jpeg.Length > _options.MaxFrameBytes)
-                        {
-                            _logger.LogWarning("Frame {Id} JPEG {Len} B exceeds MaxFrameBytes — dropped",
-                                frameId, jpeg.Length);
-                        }
-                        else
-                        {
-                            // Nén lỗi (đã log trong encoder) → lần sau phải gửi lại dù màn hình không đổi.
-                            detector?.Reset();
-                        }
-                    }
-                }
-
-                // Log hiệu năng định kỳ (Bước 0)
                 if (perfIntervalMs > 0 && Environment.TickCount64 >= nextPerfLog)
                 {
                     var s = stats.TakeSnapshot(Environment.TickCount64);
                     nextPerfLog = Environment.TickCount64 + perfIntervalMs;
                     _logger.LogInformation(
-                        "Perf {IP}: gửi {Sent:F1}fps, bỏ qua(tĩnh) {Skip:F1}fps | capture {CapAvg:F1}/{CapP95:F1}ms | " +
-                        "so sánh {CmpAvg:F1}/{CmpP95:F1}ms | nén {EncAvg:F1}/{EncP95:F1}ms | ghi {WrAvg:F1}/{WrP95:F1}ms | " +
-                        "{Kb:F0}KB/frame, {Kbps:F0}kbps | trần {Fps:F1}fps (X-RTT {XRtt:F1}ms, PSI {Psi:F1}%) q={Q} (avg/p95)",
-                        _remoteIp, s.SentFps, s.SkippedFps,
-                        s.Capture.AvgMs, s.Capture.P95Ms,
-                        s.Compare.AvgMs, s.Compare.P95Ms,
-                        s.Encode.AvgMs, s.Encode.P95Ms,
-                        s.Write.AvgMs, s.Write.P95Ms,
-                        s.AvgJpegKb, s.BitrateKbps, Math.Min(rate.CurrentFps, fpsController.CurrentFps),
-                        sampler.Current.XLatencyMs >= 0 ? sampler.Current.XLatencyMs : 0,
-                        sampler.Current.CpuPressureAvg10 >= 0 ? sampler.Current.CpuPressureAvg10 : 0,
-                        rate.CurrentQuality);
-                }
-
-                // Throttle: theo trần FPS; màn hình tĩnh một lúc thì chụp thưa lại (IdlePollMs).
-                var effectiveFps = Math.Min(rate.CurrentFps, fpsController.CurrentFps);
-                var interval = (int)Math.Max(1, Math.Round(1000.0 / effectiveFps));
-                if (unchangedStreak >= IdleStreakThreshold)
-                    interval = Math.Max(interval, IdlePollMs);
-
-                var sleep = interval - (int)sw.ElapsedMilliseconds;
-                if (sleep > 0)
-                {
-                    await Task.Delay(sleep, ct);
-                }
-                else
-                {
-                    // CPU là giới hạn: chạy liền mạch, chỉ yield để giải phóng _writeLock cho Pong/Input.
-                    await Task.Yield();
+                        "Perf {IP}: gửi {Sent:F1}fps | ghi {WrAvg:F1}/{WrP95:F1}ms | {Kb:F0}KB/frame, {Kbps:F0}kbps",
+                        _remoteIp, s.SentFps, s.Write.AvgMs, s.Write.P95Ms, s.AvgJpegKb, s.BitrateKbps);
                 }
             }
         }
         catch (OperationCanceledException) { /* expected */ }
-    }
-
-    /// <summary>
-    /// So sánh khung hiện tại với khung trước (bỏ qua khung tĩnh). Tách thành method đồng bộ
-    /// vì ReadOnlySpan không được dùng làm biến cục bộ trong async method.
-    /// </summary>
-    private static unsafe bool HasFrameChanged(FrameChangeDetector detector, CapturedFrame frame)
-    {
-        var length = (long)frame.BytesPerRow * frame.Height;
-        if (length <= 0 || length > int.MaxValue) return true;
-
-        var pixels = frame.PixelPtr != IntPtr.Zero
-            ? new ReadOnlySpan<byte>((void*)frame.PixelPtr, (int)length)
-            : frame.PixelData.AsSpan(0, (int)Math.Min(length, frame.PixelData.Length));
-
-        return detector.HasChanged(pixels, frame.Width, frame.Height, frame.BytesPerRow);
+        finally
+        {
+            _broadcaster.Unsubscribe(_sessionId);
+        }
     }
 
     // ── Multi-monitor helpers ─────────────────────────────────────────────
@@ -573,7 +448,7 @@ internal sealed class ClientSession
                         // Read ScreenSize ONCE into a local (audit L9): the property is
                         // republished atomically by the capture thread on resolution change;
                         // two separate reads could observe new-W paired with old-H.
-                        var screen = _capturer.ScreenSize;
+                        var screen = _broadcaster.ScreenSize;
                         int offX = 0, offY = 0, areaW = screen.Width, areaH = screen.Height;
                         if (_monitor is { } sel) { offX = sel.X; offY = sel.Y; areaW = sel.W; areaH = sel.H; }
                         var sx = offX + Math.Clamp(bx, 0, areaW - 1);
@@ -686,10 +561,13 @@ internal sealed class ClientSession
                         break;
 
                     case MessageType.PrivacyMode:
-                        var privacyEnabled = MessageCodec.DecodeBooleanMessage(payload);
-                        _logger.LogWarning("PRIVACY MODE: {State}", privacyEnabled ? "ON" : "OFF");
-                        // In a real prod env, this would use X11 APIs to map a black window on top 
-                        // and grab pointer/keyboard exclusively. For now, just log.
+                        var privacyWanted = MessageCodec.DecodeBooleanMessage(payload);
+                        var privacyActual = await _platform.SetPrivacyModeAsync(privacyWanted, ct);
+                        _privacyOwned = privacyActual;
+                        _logger.LogWarning("Session {IP}: PRIVACY MODE yêu cầu {Want} → thực tế {Actual}",
+                            _remoteIp, privacyWanted ? "ON" : "OFF", privacyActual ? "ON" : "OFF");
+                        // Báo lại trạng thái thật để CCU cập nhật nút (không che được thì nút tự bỏ chọn).
+                        await WriteAsync(MessageType.PrivacyMode, MessageCodec.EncodeBooleanMessage(privacyActual), ct);
                         break;
 
                     case MessageType.SysInfoReq:

@@ -3,6 +3,7 @@ using IPGS.RemoteControl.ZcuAgent.Capture;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C04-DisplayResolution")]
 public sealed class ResolutionAdaptationTests
 {
     [Theory]
@@ -120,5 +121,84 @@ public sealed class ResolutionAdaptationTests
 
         Assert.Equal(ResolutionAdaptationKind.RestorePhysicalMonitorAuto, decision.Kind);
         Assert.Equal("HDMI-1", decision.TargetOutput);
+    }
+
+    [Fact]
+    public void HasUndersizedLxqtWindows_Real192_168_21_16StuckAt1024x768_ReturnsTrue()
+    {
+        const string xwininfoStuck = """
+            xwininfo: Window id: 0x3a6 (the root window) (has no name)
+              Root window id: 0x3a6 (the root window) (has no name)
+              Parent window id: 0x0 (none)
+                 15 children:
+                 0x1200005 "pcmanfm-desktop0": ("pcmanfm-qt" "pcmanfm-qt")  1024x768+0+0  +0+0
+                 0x1400008 "LXQt Panel": ("lxqt-panel" "lxqt-panel")  1024x32+0+736  +0+736
+            """;
+
+        Assert.True(HeadlessResolutionAdapter.HasUndersizedLxqtWindows(xwininfoStuck, 1920, 1080));
+    }
+
+    [Fact]
+    public void HasUndersizedLxqtWindows_WhenResizedTo1920x1080_ReturnsFalse()
+    {
+        const string xwininfoFullHd = """
+            xwininfo: Window id: 0x3a6 (the root window) (has no name)
+              Root window id: 0x3a6 (the root window) (has no name)
+              Parent window id: 0x0 (none)
+                 15 children:
+                 0x1200005 "pcmanfm-desktop0": ("pcmanfm-qt" "pcmanfm-qt")  1920x1080+0+0  +0+0
+                 0x1400008 "LXQt Panel": ("lxqt-panel" "lxqt-panel")  1920x32+0+1048  +0+1048
+            """;
+
+        Assert.False(HeadlessResolutionAdapter.HasUndersizedLxqtWindows(xwininfoFullHd, 1920, 1080));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("xwininfo: Window id: 0x200 (the root window) (has no name)\n  0x400001 \"gnome-shell\": (\"gnome-shell\" \"Gnome-shell\")  1920x1080+0+0  +0+0")]
+    [InlineData("  0x1200099 \"Downloads\": (\"pcmanfm-qt\" \"pcmanfm-qt\")  900x600+100+100  +100+100")]
+    public void HasUndersizedLxqtWindows_EmptyOrNonLxqtDesktop_ReturnsFalse(string output)
+    {
+        Assert.False(HeadlessResolutionAdapter.HasUndersizedLxqtWindows(output, 1920, 1080));
+    }
+
+    [Fact]
+    public void IsLxqtDesktopSession_DetectsLxqtAndNeverTriggersOnGnome()
+    {
+        Assert.True(HeadlessResolutionAdapter.IsLxqtDesktopSession("systemd\nopenbox\nlxqt-session\npcmanfm-qt\nlxqt-panel\n"));
+        Assert.False(HeadlessResolutionAdapter.IsLxqtDesktopSession("systemd\ngnome-shell\npcmanfm-qt\n"));
+        Assert.False(HeadlessResolutionAdapter.IsLxqtDesktopSession("systemd\ngnome-shell\n"));
+        Assert.False(HeadlessResolutionAdapter.IsLxqtDesktopSession(""));
+    }
+
+    [Fact]
+    public void ShouldAttemptLxqtRefresh_EnforcesCooldownAndMaxAttempts()
+    {
+        var t0 = new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero);
+
+        // First attempt allowed
+        Assert.True(HeadlessResolutionAdapter.ShouldAttemptLxqtRefresh(t0, DateTimeOffset.MinValue, 0, false));
+        // Within 2-minute cooldown -> blocked
+        Assert.False(HeadlessResolutionAdapter.ShouldAttemptLxqtRefresh(t0.AddSeconds(15), t0, 1, false));
+        // After cooldown -> second attempt allowed
+        Assert.True(HeadlessResolutionAdapter.ShouldAttemptLxqtRefresh(t0.AddMinutes(3), t0, 1, false));
+        // Max attempts reached (2) -> blocked during polling
+        Assert.False(HeadlessResolutionAdapter.ShouldAttemptLxqtRefresh(t0.AddMinutes(10), t0, 2, false));
+        // Just applied headless 1080p -> allowed
+        Assert.True(HeadlessResolutionAdapter.ShouldAttemptLxqtRefresh(t0.AddSeconds(5), t0, 2, true));
+    }
+
+    [Fact]
+    public void HeadlessResolutionAdapter_BuildEnvPreludeAndLxqtRefreshScript_ContainExpectedGuards()
+    {
+        string env = HeadlessResolutionAdapter.BuildX11AndDbusEnvPrelude();
+        Assert.Contains("/tmp/xauth_*", env);
+        Assert.Contains("systemctl --user show-environment", env);
+        Assert.Contains("DBUS_SESSION_BUS_ADDRESS", env);
+
+        string refresh = HeadlessResolutionAdapter.BuildLxqtRefreshBashScript();
+        Assert.Contains("pcmanfm-qt --desktop --profile=lxqt", refresh);
+        Assert.Contains("lxqt-panel", refresh);
+        Assert.Contains("XDG_CURRENT_DESKTOP", refresh);
     }
 }

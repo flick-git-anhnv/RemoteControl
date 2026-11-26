@@ -28,6 +28,8 @@ public partial class FileTransferWindow : Window
     {
         _client = client;
         InitializeComponent();
+        TxtSaveDir.Text = LoadSaveDir();
+        TxtSaveDir.LostFocus += (_, _) => ResolveSaveDir();
         _client.FileListReceived += OnFileListReceived;
     }
 
@@ -169,12 +171,10 @@ public partial class FileTransferWindow : Window
     {
         if (_busy || FileList.SelectedItem is not RemoteFile item) { SetStatus("Chọn một file trong danh sách trước."); return; }
 
-        var dest = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Lưu file về máy này",
-            SuggestedFileName = item.Name,
-        });
-        if (dest?.TryGetLocalPath() is not { } localPath) return;
+        // Lưu thẳng vào thư mục đã cấu hình (không hỏi mỗi lần); trùng tên → tự đổi "tên (1).ext", không ghi đè file cũ.
+        var dir = ResolveSaveDir();
+        if (dir is null) return;
+        var localPath = UniquePath(Path.Combine(dir, Path.GetFileName(item.Name)));
 
         SetBusy(true);
         try
@@ -185,6 +185,105 @@ public partial class FileTransferWindow : Window
         }
         catch (Exception ex) { SetStatus("Lỗi: " + ex.Message); }
         finally { SetBusy(false); }
+    }
+
+    // ── Thư mục lưu file tải về ──────────────────────────────────────────────
+
+    private static string SettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "iPGS", "RemoteControl", "filetransfer.json");
+
+    private static string DefaultSaveDir()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var downloads = Path.Combine(home, "Downloads");
+        return Directory.Exists(downloads) ? downloads : home;
+    }
+
+    private static string LoadSaveDir()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                if (doc.RootElement.TryGetProperty("DownloadDir", out var v) && v.GetString() is { Length: > 0 } s)
+                    return s;
+            }
+        }
+        catch { /* file hỏng → dùng mặc định */ }
+        return DefaultSaveDir();
+    }
+
+    private static void SaveSaveDir(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllText(SettingsPath, System.Text.Json.JsonSerializer.Serialize(new { DownloadDir = dir }));
+        }
+        catch { /* không lưu được cấu hình thì vẫn dùng bình thường trong phiên này */ }
+    }
+
+    /// <summary>Đọc ô thư mục, tạo nếu chưa có, lưu cấu hình. Trả null (kèm thông báo) nếu không dùng được.</summary>
+    private string? ResolveSaveDir()
+    {
+        var dir = (TxtSaveDir.Text ?? "").Trim().Trim('"');
+        if (dir.Length == 0) dir = DefaultSaveDir();
+        if (dir == "~" || dir.StartsWith("~/") || dir.StartsWith("~\\"))
+            dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), dir.Length > 2 ? dir[2..] : "");
+        try
+        {
+            dir = Path.GetFullPath(dir);
+            Directory.CreateDirectory(dir);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Thư mục lưu không dùng được: " + ex.Message);
+            return null;
+        }
+        TxtSaveDir.Text = dir;
+        SaveSaveDir(dir);
+        return dir;
+    }
+
+    private static string UniquePath(string path)
+    {
+        if (!File.Exists(path)) return path;
+        var dir = Path.GetDirectoryName(path)!;
+        var name = Path.GetFileNameWithoutExtension(path);
+        var ext = Path.GetExtension(path);
+        for (var i = 1; ; i++)
+        {
+            var candidate = Path.Combine(dir, $"{name} ({i}){ext}");
+            if (!File.Exists(candidate)) return candidate;
+        }
+    }
+
+    private async void OnBrowseSaveDirClick(object? sender, RoutedEventArgs e)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Chọn thư mục lưu file tải về",
+            AllowMultiple = false,
+        });
+        if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path) return;
+        TxtSaveDir.Text = path;
+        ResolveSaveDir();
+    }
+
+    private void OnOpenSaveDirClick(object? sender, RoutedEventArgs e)
+    {
+        var dir = ResolveSaveDir();
+        if (dir is null) return;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo { UseShellExecute = false };
+            if (OperatingSystem.IsWindows()) { psi.FileName = "explorer.exe"; psi.ArgumentList.Add(dir); }
+            else if (OperatingSystem.IsMacOS()) { psi.FileName = "open"; psi.ArgumentList.Add(dir); }
+            else { psi.FileName = "xdg-open"; psi.ArgumentList.Add(dir); }
+            System.Diagnostics.Process.Start(psi);
+        }
+        catch (Exception ex) { SetStatus("Không mở được thư mục: " + ex.Message); }
     }
 
     // ── UI helpers ───────────────────────────────────────────────────────────
@@ -198,6 +297,7 @@ public partial class FileTransferWindow : Window
     {
         _busy = busy;
         BtnUpload.IsEnabled = BtnDownload.IsEnabled = BtnRefresh.IsEnabled = !busy;
+        BtnBrowseDir.IsEnabled = TxtSaveDir.IsEnabled = !busy;
         if (!busy) TransferProgress.Value = 0;
     }
 

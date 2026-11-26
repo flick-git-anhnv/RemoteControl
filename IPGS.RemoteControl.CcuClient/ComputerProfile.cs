@@ -63,6 +63,9 @@ public sealed class ComputerProfile : INotifyPropertyChanged
     /// <summary>Cấu hình cài ZcuAgent gần nhất: chất lượng JPEG % (null = chưa lưu).</summary>
     public int? SetupJpegQuality { get; set; }
 
+    /// <summary>Cấu hình cài ZcuAgent gần nhất: giới hạn số máy remote đồng thời (0 = unlimit, 1-5; null = chưa lưu).</summary>
+    public int? SetupMaxConcurrentClients { get; set; }
+
     /// <summary>Thời điểm tạo hồ sơ.</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
 

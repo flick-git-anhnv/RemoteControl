@@ -9,6 +9,28 @@
         WindowStartupLocation="CenterOwner"
         CanResize="True">
 
+  <Window.Styles>
+    <!-- Ô kết quả nền tối: ghim nền khi rê chuột/focus để chữ sáng không bị mất trên nền sáng của theme. -->
+    <Style Selector="TextBox.log-console /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#14112A" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.log-console:pointerover">
+      <Setter Property="Foreground" Value="#DCD8F0" />
+    </Style>
+    <Style Selector="TextBox.log-console:focus">
+      <Setter Property="Foreground" Value="#DCD8F0" />
+    </Style>
+  </Window.Styles>
+
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- Header -->
     <Border Grid.Row="0" Background="{DynamicResource kz.brush.navy.900}" Padding="20,16">
@@ -27,14 +49,14 @@
         <ScrollViewer>
           <StackPanel Spacing="16" Margin="16,16">
             
-            <StackPanel Spacing="4">
+            <StackPanel x:Name="PART_SudoPanel" Spacing="4">
               <TextBlock Text="Sudo password (nếu lệnh cần quyền sudo, để trống nếu giống SSH password):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
               <TextBox x:Name="PART_SudoPassword" PasswordChar="•" Height="36" />
             </StackPanel>
 
             <StackPanel Spacing="4">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="Nhập lệnh bash/shell cần thực thi:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PART_CommandLabel" Text="Nhập lệnh bash/shell cần thực thi:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}" VerticalAlignment="Center"/>
                 <AutoCompleteBox x:Name="PART_SnippetCombo" PlaceholderText="Nhập từ khóa (vd: Reboot, RAM)..." Width="300" SelectionChanged="OnSnippetSelectionChanged" FilterMode="Contains" MinimumPrefixLength="0" Tapped="OnSnippetComboTapped" />
               </StackPanel>
               <Grid ColumnDefinitions="*,Auto">
@@ -47,6 +69,7 @@
               <StackPanel Spacing="8">
                 <TextBlock Text="Kết quả trả về (Console Output):" Foreground="#475569" FontSize="13" FontWeight="SemiBold"/>
                 <TextBox x:Name="PART_LogConsole"
+                         Classes="log-console"
                          Height="340"
                          Padding="12"
                          IsReadOnly="True"
@@ -84,9 +107,9 @@
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
                <kz:KzButton x:Name="PART_BtnFileRefresh" Classes="kz-outline" ToolTip.Tip="Làm mới danh sách file/thư mục (F5)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.refresh-cw}" /><TextBlock Text="Tải lại" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnFileSync" Classes="kz-outline" ToolTip.Tip="Chọn 1 thư mục trên máy này: đẩy các file mới/thay đổi (chỉ cấp đầu, không xoá) lên thư mục đang mở trên máy đích"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.git-compare}" /><TextBlock Text="Đồng bộ lên máy đích" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
-               <kz:KzButton x:Name="PART_BtnFileUpload" Classes="kz-outline" ToolTip.Tip="Tải file từ máy tính của bạn lên thư mục hiện tại trên Máy khách (Có thể kéo thả)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.upload}" /><TextBlock Text="Upload" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
-               <kz:KzButton x:Name="PART_BtnFileDownload" Classes="kz-outline" ToolTip.Tip="Tải file/thư mục đang chọn từ Máy khách về máy tính của bạn"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.download}" /><TextBlock Text="Download" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
-               <kz:KzButton x:Name="PART_BtnFileDelete" Classes="kz-danger" ToolTip.Tip="Xóa các file/thư mục đang chọn khỏi Máy khách (Delete)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.trash}" /><TextBlock Text="Xóa" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
+               <kz:KzButton x:Name="PART_BtnFileUpload" Classes="kz-outline" ToolTip.Tip="Tải file từ máy tính của bạn lên thư mục hiện tại trên máy đích (Có thể kéo thả)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.upload}" /><TextBlock Text="Tải lên" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
+               <kz:KzButton x:Name="PART_BtnFileDownload" Classes="kz-outline" ToolTip.Tip="Tải file/thư mục đang chọn từ máy đích về máy tính của bạn"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.download}" /><TextBlock Text="Tải về" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
+               <kz:KzButton x:Name="PART_BtnFileDelete" Classes="kz-danger" ToolTip.Tip="Xóa các file/thư mục đang chọn khỏi máy đích (Delete)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.trash}" /><TextBlock Text="Xóa" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnOpenTerminalHere" Classes="kz-primary" ToolTip.Tip="Mở tab Console tại thư mục này" Click="OnOpenTerminalHereClick"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.terminal}" /><TextBlock Text="CMD tại đây" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
             </StackPanel>
           </Grid>

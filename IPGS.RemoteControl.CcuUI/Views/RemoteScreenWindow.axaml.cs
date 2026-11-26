@@ -71,6 +71,7 @@ public partial class RemoteScreenWindow : Window
         _vm.Client.ClipboardDataReceived += OnClipboardDataReceived;
         _vm.Client.MonitorListReceived += OnMonitorListReceived;
         _vm.Client.ClipboardFileListReceived += OnClipboardFileListReceived;
+        _vm.Client.PrivacyModeChanged += OnPrivacyModeChanged;
         RemoteScreen.PasteStatus += s => Dispatcher.UIThread.Post(() => SetStatusTitle(s));
         _vm.Client.FrameReceived += OnFrameReceived;
         _vm.Client.StateChanged += OnClientStateChanged;
@@ -191,11 +192,11 @@ public partial class RemoteScreenWindow : Window
         _vm.Client.ClipboardDataReceived -= OnClipboardDataReceived;
         _vm.Client.MonitorListReceived -= OnMonitorListReceived;
         _vm.Client.ClipboardFileListReceived -= OnClipboardFileListReceived;
+        _vm.Client.PrivacyModeChanged -= OnPrivacyModeChanged;
         _vm.Client.StateChanged  -= OnClientStateChanged;
         _vm.RemoteResolutionChanged -= OnRemoteResolutionChanged;
         _sysInfoTimeoutCts?.Cancel();
         _barHideTimer.Stop();
-        _fileWindow?.Close();
 
         // Gracefully disconnect before the window is destroyed.
         await _vm.DisconnectAsync();
@@ -272,9 +273,9 @@ public partial class RemoteScreenWindow : Window
                 if (this.FindControl<ToggleButton>("BtnRecord") is { } btn)
                 {
                     btn.IsChecked = false;
-                    btn.Content = "Ghi hình";
+                    TxtRecord.Text = "Ghi hình";
                 }
-                Title = $"Remote Control — {_host}:{_port} (Đã dừng ghi hình: độ phân giải ZCU thay đổi)";
+                Title = $"Remote Control — {_host}:{_port} (Đã dừng ghi hình: độ phân giải máy đích thay đổi)";
             });
             return;
         }
@@ -357,7 +358,7 @@ public partial class RemoteScreenWindow : Window
             var total = items.Where(i => !i.IsDir).Sum(i => i.Size);
             if (total > AutoCopyLimitBytes)
             {
-                SetStatusTitle($"Mục vừa Copy trên máy đích quá lớn ({total / 1024 / 1024} MB > {AutoCopyLimitBytes / 1024 / 1024} MB) — không tự chép vào clipboard. Hãy dùng nút “File” hoặc nén .zip");
+                SetStatusTitle($"Mục vừa Copy trên máy đích quá lớn ({total / 1024 / 1024} MB > {AutoCopyLimitBytes / 1024 / 1024} MB) — không tự chép vào clipboard. Hãy dùng nút “Duyệt file” (cần SSH user/password của máy đích) hoặc nén .zip cho nhỏ lại rồi Copy lại");
                 return;
             }
 
@@ -488,6 +489,13 @@ public partial class RemoteScreenWindow : Window
         if (e.Current == ConnectionState.Streaming && !IsAgentOlderThan(_vm.Client.ServerName, new Version(1, 2)))
             _ = _vm.Client.RequestMonitorsAsync();
 
+        // Agent tự tắt riêng tư khi phiên cũ kết thúc → kết nối lại mà nút vẫn đang bật thì bật lại.
+        if (e.Current == ConnectionState.Streaming && !IsAgentOlderThan(_vm.Client.ServerName, PrivacyMinAgentVersion))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (BtnPrivacy.IsChecked == true) _ = _vm.Client.SetPrivacyModeAsync(true);
+            });
+
         if (e.Current != ConnectionState.Streaming || _agentVersionWarned) return;
 
         var serverName = _vm.Client.ServerName;
@@ -497,7 +505,7 @@ public partial class RemoteScreenWindow : Window
         Dispatcher.UIThread.Post(() => ShowInfoDialog(
             "Agent phiên bản cũ",
             $"Agent trên máy đích báo phiên bản \"{serverName}\" — cũ hơn phiên bản tối thiểu " +
-            $"ZcuAgent/{MinAgentVersion} mà client này cần.\n\n" +
+            $"Remote Agent {MinAgentVersion} mà app này cần.\n\n" +
             "Các tính năng SysInfo / Privacy / Chat / Sync Clipboard sẽ KHÔNG hoạt động " +
             "(agent cũ bỏ qua yêu cầu mà không báo lỗi).\n\n" +
             "Khuyến nghị: cập nhật Remote Agent qua nút \"Cài remote\" của máy này."));
@@ -578,38 +586,83 @@ public partial class RemoteScreenWindow : Window
         await c.SendKeyEventAsync(KeysymControlL, false);
     }
 
-    private FileTransferWindow? _fileWindow;
-
-    private void OnFilesClick(object? sender, RoutedEventArgs e)
+    private void OnTopBarSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        if (IsAgentOlderThan(_vm.Client.ServerName, new Version(1, 2)))
-        {
-            ShowInfoDialog("Agent chưa hỗ trợ",
-                "Truyền file cần ZcuAgent 1.2 trở lên. Cập nhật agent qua nút \"Cài remote\" của máy này.");
-            return;
-        }
-        if (_fileWindow is { IsVisible: true }) { _fileWindow.Activate(); return; }
+        double width = e.NewSize.Width;
+        double threshold = CmbMonitor.IsVisible ? 1290 : 1120;
+        bool wrap = width > 0 && width < threshold;
 
-        _fileWindow = new FileTransferWindow(_vm.Client);
-        _fileWindow.Closed += (_, _) => _fileWindow = null;
-        _fileWindow.Show(this);
+        if (wrap)
+        {
+            Grid.SetRow(RightToolsPanel, 1);
+            Grid.SetColumn(RightToolsPanel, 0);
+            Grid.SetColumnSpan(RightToolsPanel, 2);
+            Grid.SetColumnSpan(LeftStatusPanel, 2);
+            RightToolsPanel.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            RightToolsPanel.Margin = new Avalonia.Thickness(0, 6, 0, 0);
+        }
+        else
+        {
+            Grid.SetRow(RightToolsPanel, 0);
+            Grid.SetColumn(RightToolsPanel, 1);
+            Grid.SetColumnSpan(RightToolsPanel, 1);
+            Grid.SetColumnSpan(LeftStatusPanel, 1);
+            RightToolsPanel.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+            RightToolsPanel.Margin = default;
+        }
     }
 
-    private void OnScanModeClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not ToggleButton btn) return;
-        var on = btn.IsChecked ?? false;
+    private DualPaneFileWindow? _browseWindow;
 
+    /// <summary>Duyệt &amp; truyền file hai khung kiểu AnyDesk (máy này ↔ máy đích) qua SFTP — dùng thông tin SSH đã lưu của máy.</summary>
+    private void OnBrowseFilesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_browseWindow is { IsVisible: true }) { _browseWindow.Activate(); return; }
+
+        var profile = ComputerProfileStore.Instance.GetAll()
+            .FirstOrDefault(p => p.Host.Equals(_host, StringComparison.OrdinalIgnoreCase));
+        if (profile is null || string.IsNullOrWhiteSpace(profile.SshUsername))
+        {
+            ShowInfoDialog("Thiếu thông tin SSH",
+                "Duyệt file hai khung dùng SFTP nên cần SSH user/password của máy đích. " +
+                "Nhập trong \"Thông tin máy tính\" của máy này rồi mở lại.\n\n" +
+                "Chưa có SSH: vẫn chuyển được file bằng Copy/Dán ngay trong cửa sổ remote " +
+                "(nhiều file hoặc thư mục thì nén thành 1 file .zip trước).");
+            return;
+        }
+
+        _browseWindow = new DualPaneFileWindow(profile);
+        _browseWindow.Closed += (_, _) => _browseWindow = null;
+        _browseWindow.Show(this);
+    }
+
+    private VirtualKeyboardWindow? _keyboardWindow;
+
+    private void OnVirtualKeyboardClick(object? sender, RoutedEventArgs e)
+    {
+        if (_keyboardWindow is { IsVisible: true }) { _keyboardWindow.Activate(); return; }
+
+        _keyboardWindow = new VirtualKeyboardWindow(_vm.Client, _vm.UseScanMode, TrySetScanMode);
+        _keyboardWindow.Closed += (_, _) => _keyboardWindow = null;
+        _keyboardWindow.Show(this);
+    }
+
+    /// <summary>
+    /// Bật/tắt chế độ phím vật lý (gửi vị trí phím thay vì ký tự) cho bàn phím thật — nay nằm trong cửa sổ Phím ảo.
+    /// Trả về trạng thái thực sự sau khi đổi (agent cũ không hỗ trợ → giữ tắt).
+    /// </summary>
+    private bool TrySetScanMode(bool on)
+    {
         if (on && IsAgentOlderThan(_vm.Client.ServerName, new Version(1, 2)))
         {
-            btn.IsChecked = false;
             ShowInfoDialog("Agent chưa hỗ trợ",
-                "Chế độ phím vật lý cần ZcuAgent 1.2 trở lên. Cập nhật agent qua nút \"Cài remote\" của máy này.");
-            return;
+                "Chế độ phím vật lý cần Remote Agent 1.2 trở lên. Cập nhật agent qua nút \"Cài remote\" của máy này.");
+            return false;
         }
 
         _vm.ReleaseAllDownKeys();
         _vm.UseScanMode = on;
+        return on;
     }
 
     private static bool IsAgentOlderThan(string serverName, Version min)
@@ -618,12 +671,44 @@ public partial class RemoteScreenWindow : Window
         return idx < 0 || !Version.TryParse(serverName[(idx + 1)..], out var v) || v < min;
     }
 
+    /// <summary>Agent bắt đầu che màn hình thật + báo lại trạng thái từ phiên bản này.</summary>
+    private static readonly Version PrivacyMinAgentVersion = new(1, 3);
+
     private async void OnPrivacyClick(object? sender, RoutedEventArgs e)
     {
         if (sender is ToggleButton btn)
         {
-            await _vm.Client.SetPrivacyModeAsync(btn.IsChecked ?? false);
+            bool wanted = btn.IsChecked ?? false;
+            if (wanted && IsAgentOlderThan(_vm.Client.ServerName, PrivacyMinAgentVersion))
+            {
+                btn.IsChecked = false;
+                ShowInfoDialog("Agent chưa hỗ trợ",
+                    "Chế độ riêng tư (che màn hình máy đích) cần Remote Agent 1.3 trở lên. " +
+                    "Cập nhật agent qua ⋯ → \"Cài lại remote\" của máy này.");
+                return;
+            }
+            await _vm.Client.SetPrivacyModeAsync(wanted);
         }
+    }
+
+    /// <summary>Agent báo trạng thái thật (luồng nhận TCP) → đồng bộ nút; không làm được như yêu cầu thì báo lý do.</summary>
+    private void OnPrivacyModeChanged(object? sender, bool actual)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            bool wanted = BtnPrivacy.IsChecked == true;
+            BtnPrivacy.IsChecked = actual;
+            if (wanted == actual) return;
+
+            ShowInfoDialog(wanted ? "Không che được màn hình" : "Không tắt được chế độ riêng tư",
+                wanted
+                    ? "Máy đích không bật được chế độ riêng tư.\n\n" +
+                      "  • Windows: cần Windows 10 bản 2004 trở lên.\n" +
+                      "  • Linux: cần phiên X11 có lệnh xrandr (không hỗ trợ Wayland).\n\n" +
+                      "Chi tiết lỗi nằm trong log của Remote Agent trên máy đích."
+                    : "Máy đích chưa trả lại được độ sáng màn hình. Thử bấm lại nút Riêng tư; " +
+                      "nếu màn hình máy đích vẫn đen, dùng nút \"Reset màu\" trong cửa sổ Thiết lập Kiosk.");
+        });
     }
 
     private async void OnSysInfoClick(object? sender, RoutedEventArgs e)
@@ -660,6 +745,16 @@ public partial class RemoteScreenWindow : Window
         {
             if (btn.IsChecked == true)
             {
+                // Chưa nhận khung hình nào → chưa biết độ phân giải, header AVI sẽ sai: báo lý do thay vì tự tắt im lặng.
+                if (_vm.Client.ScreenWidth <= 0 || _vm.Client.ScreenHeight <= 0)
+                {
+                    btn.IsChecked = false;
+                    ShowInfoDialog("Chưa ghi hình được",
+                        "Chưa nhận được hình từ máy đích nên chưa biết độ phân giải để ghi video.\n\n" +
+                        "Chờ màn hình máy đích hiện lên trong cửa sổ rồi bấm \"Ghi hình\" lại.");
+                    return;
+                }
+
                 var topLevel = TopLevel.GetTopLevel(this);
                 if (topLevel != null)
                 {
@@ -679,12 +774,14 @@ public partial class RemoteScreenWindow : Window
                         int sw = _vm.Client.ScreenWidth, sh = _vm.Client.ScreenHeight;
                         if (sw <= 0 || sh <= 0)
                         {
-                            // Chưa nhận frame nào → chưa biết độ phân giải, AVI header sẽ sai.
+                            // Mất kết nối trong lúc chọn file → chưa có độ phân giải.
                             btn.IsChecked = false;
+                            ShowInfoDialog("Chưa ghi hình được",
+                                "Mất hình từ máy đích trong lúc chọn file lưu. Chờ màn hình hiện lại rồi bấm \"Ghi hình\" lại.");
                             return;
                         }
                         _recorder = new SessionRecorder(path, sw, sh, 15);
-                        btn.Content = "Dừng ghi";
+                        TxtRecord.Text = "Dừng ghi";
                         return;
                     }
                 }
@@ -699,7 +796,7 @@ public partial class RemoteScreenWindow : Window
                 var rec = _recorder;
                 _recorder = null;
                 rec?.Dispose();
-                btn.Content = "Ghi hình";
+                TxtRecord.Text = "Ghi hình";
             }
         }
     }
@@ -737,8 +834,10 @@ public partial class RemoteScreenWindow : Window
 
     // ── Toolbar button handlers ──────────────────────────────────────────────
 
-    private async void OnDisconnectClick(object? sender, RoutedEventArgs e)
+    private void OnDisconnectClick(object? sender, RoutedEventArgs e)
     {
-        await _vm.DisconnectAsync();
+        // Đóng cửa sổ: OnClosed đã tự DisconnectAsync + dispose recorder/ViewModel
+        // (cùng đường với nút X), nên không gọi DisconnectAsync riêng ở đây.
+        Close();
     }
 }

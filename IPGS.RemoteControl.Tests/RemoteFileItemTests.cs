@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C05-FileTransfer")]
 public class RemoteFileItemTests
 {
     [Fact]
@@ -93,5 +94,43 @@ public class RemoteFileItemTests
             : (currentPath.TrimEnd('/') + "/" + item.Name);
 
         Assert.Equal("/home/kztek/.dotnet", targetPath);
+    }
+
+    [Fact]
+    public void CreateWritableFile_OverwritesHiddenSystemReadOnlyFileWithoutAccessDenied()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), $"kztek_test_{Guid.NewGuid():N}.ini");
+        try
+        {
+            File.WriteAllText(tempPath, "old-content");
+            File.SetAttributes(tempPath, FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly);
+
+            using (var fs = DualPaneFileWindow.CreateWritableFile(tempPath))
+            using (var sw = new StreamWriter(fs))
+            {
+                sw.Write("new-content");
+            }
+
+            Assert.Equal("new-content", File.ReadAllText(tempPath));
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.SetAttributes(tempPath, FileAttributes.Normal);
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public void ConfigureSftpClient_SetsOperationTimeoutAndKeepAlive()
+    {
+        using var sftp = IPGS.RemoteControl.CcuClient.SshClientFactory.CreateSftp("127.0.0.1", 22, "user", "pass");
+        DualPaneFileWindow.ConfigureSftpClient(sftp);
+
+        Assert.Equal(TimeSpan.FromSeconds(8), sftp.ConnectionInfo.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(30), sftp.OperationTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(15), sftp.KeepAliveInterval);
     }
 }

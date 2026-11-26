@@ -65,6 +65,8 @@ var host = Host.CreateDefaultBuilder(hostArgs)
         services.AddSingleton<IClipboardService,      LinuxClipboardService>();
         services.AddSingleton<IMonitorProvider,       XrandrMonitorProvider>();
         services.AddSingleton<IDesktopPlatformService, LinuxDesktopPlatformService>();
+        services.AddSingleton<ScreenCaptureBroadcaster>();
+        services.AddHostedService(sp => sp.GetRequiredService<ScreenCaptureBroadcaster>());
         services.AddSingleton<TcpServer>();
 
         // Hosted service orchestrates everything

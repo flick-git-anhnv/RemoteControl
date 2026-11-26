@@ -11,6 +11,8 @@ internal static class InputSender
     /// <summary>Gửi các sự kiện theo đúng thứ tự. Trả về false (kèm mã lỗi Win32) nếu không gửi đủ.</summary>
     public static bool TrySend(NativeMethods.INPUT[] inputs, out int win32Error)
     {
+        // Chuyển luồng hiện tại sang đúng Input Desktop (Default ↔ Winlogon UAC / Lock Screen) trước khi tiêm input.
+        Platform.InputDesktopSwitcher.SyncThreadToInputDesktop(out _);
         var sent = NativeMethods.SendInput((uint)inputs.Length, inputs, InputSize);
         win32Error = sent == inputs.Length ? 0 : Marshal.GetLastWin32Error();
         return sent == inputs.Length;

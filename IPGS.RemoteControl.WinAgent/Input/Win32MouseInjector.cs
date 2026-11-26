@@ -68,7 +68,7 @@ internal sealed class Win32MouseInjector : IMouseInjector
     /// Pixel p (0..size-1) → giá trị chuẩn hoá trỏ vào GIỮA pixel đó. Windows quy đổi ngược theo
     /// floor(n * size / 65536), nên dùng tâm pixel để không bị lệch 1 pixel do làm tròn.
     /// </summary>
-    private static int Normalize(int p, int size)
+    internal static int Normalize(int p, int size)
     {
         p = Math.Clamp(p, 0, size - 1);
         var n = (int)(((2L * p + 1) * 65536) / (2L * size));

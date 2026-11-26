@@ -3,11 +3,11 @@
         x:Class="IPGS.RemoteControl.CcuUI.Views.FileTransferWindow"
         Icon="avares://IPGS.RemoteControl.CcuUI/Assets/icon.png"
         Title="Truyền file"
-        Width="560" Height="460" MinWidth="440" MinHeight="360"
+        Width="640" Height="500" MinWidth="520" MinHeight="400"
         WindowStartupLocation="CenterOwner"
         Background="White">
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="16">
 
     <TextBlock Grid.Row="0" Foreground="{DynamicResource kz.brush.navy.900}" FontSize="16" FontWeight="SemiBold"
                Text="Truyền file với máy đích" />
@@ -21,9 +21,20 @@
               Background="#B8B3D6" Foreground="{DynamicResource kz.brush.navy.900}" Padding="12,6" />
     </StackPanel>
 
-    <ListBox Grid.Row="2" Name="FileList" BorderBrush="#CBCBCB" BorderThickness="1" />
+    <!-- Thư mục lưu file tải về (máy này): cấu hình được + mở nhanh trong trình quản lý file -->
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,8">
+      <TextBlock Grid.Column="0" Text="Thư mục lưu:" VerticalAlignment="Center" Margin="0,0,8,0"
+                 Foreground="{DynamicResource kz.brush.navy.900}" />
+      <TextBox Grid.Column="1" Name="TxtSaveDir" PlaceholderText="Thư mục lưu file tải về" />
+      <Button Grid.Column="2" Name="BtnBrowseDir" Content="Chọn…" Click="OnBrowseSaveDirClick" Margin="8,0,0,0"
+              Background="#B8B3D6" Foreground="{DynamicResource kz.brush.navy.900}" Padding="12,6" />
+      <Button Grid.Column="3" Name="BtnOpenDir" Content="Mở thư mục" Click="OnOpenSaveDirClick" Margin="8,0,0,0"
+              Background="{DynamicResource kz.brush.navy.900}" Foreground="White" Padding="12,6" />
+    </Grid>
 
-    <StackPanel Grid.Row="3" Spacing="6" Margin="0,12,0,0">
+    <ListBox Grid.Row="3" Name="FileList" BorderBrush="#CBCBCB" BorderThickness="1" />
+
+    <StackPanel Grid.Row="4" Spacing="6" Margin="0,12,0,0">
       <ProgressBar Name="TransferProgress" Minimum="0" Maximum="100" Height="8" Foreground="{DynamicResource kz.brush.orange.500}" />
       <TextBlock Name="StatusText" Foreground="#4A3F8C" TextWrapping="Wrap"
                  Text="File chỉ được gửi/nhận trong thư mục ~/RemoteTransfer của máy đích." />

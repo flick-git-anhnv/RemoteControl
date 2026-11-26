@@ -6,7 +6,7 @@
         xmlns:controls="clr-namespace:IPGS.RemoteControl.CcuUI.Controls"
         x:Class="IPGS.RemoteControl.CcuUI.Views.RemoteScreenWindow"
         x:DataType="vm:RemoteScreenViewModel"
-        Title="Remote Control — Máy khách"
+        Title="Remote Control — Máy đích"
         Width="1280" Height="800"
         MinWidth="420" MinHeight="360"
         Background="{DynamicResource kz.brush.ink}">
@@ -76,25 +76,34 @@
           <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
       </Border.Styles>
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid Name="TopBarGrid" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" SizeChanged="OnTopBarSizeChanged">
 
         <!-- Trạng thái + TLS + HUD -->
-        <StackPanel Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="10">
+        <Grid Name="LeftStatusPanel"
+              Grid.Row="0" Grid.Column="0"
+              ColumnDefinitions="Auto,*,Auto,Auto"
+              VerticalAlignment="Center"
+              ClipToBounds="True"
+              Margin="0,0,10,0">
 
-          <Ellipse Width="8" Height="8"
+          <Ellipse Grid.Column="0"
+                   Width="8" Height="8"
                    VerticalAlignment="Center"
+                   Margin="0,0,8,0"
                    Fill="{Binding StatusBrush}" />
 
-          <TextBlock Text="{Binding StatusText}"
+          <TextBlock Grid.Column="1"
+                     Text="{Binding StatusText}"
                      Foreground="White"
                      FontSize="13"
                      FontWeight="SemiBold"
+                     TextTrimming="CharacterEllipsis"
                      VerticalAlignment="Center" />
 
           <!-- TLS Security Badge (audit F-NEW-7) -->
-          <Border Classes="chip"
+          <Border Grid.Column="2"
+                  Classes="chip"
+                  Margin="8,0,0,0"
                   IsVisible="{Binding IsTlsEncrypted}"
                   ToolTip.Tip="{Binding TlsFingerprint, StringFormat='SHA-256: {0}'}">
             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -104,7 +113,9 @@
           </Border>
 
           <!-- Network Performance HUD Badge (audit F-ROUND4-1) -->
-          <Border Classes="chip"
+          <Border Grid.Column="3"
+                  Classes="chip"
+                  Margin="8,0,0,0"
                   IsVisible="{Binding IsHudVisible}"
                   ToolTip.Tip="Chỉ số hiệu năng mạng thời gian thực: FPS, Độ trễ (RTT) và Băng thông tải">
             <TextBlock Text="{Binding NetworkHudText}"
@@ -113,46 +124,56 @@
                        Foreground="{DynamicResource kz.brush.ink.text}"
                        VerticalAlignment="Center" />
           </Border>
-        </StackPanel>
+        </Grid>
 
-        <!-- Công cụ — chỉ bật khi đang stream -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-            <ComboBox Name="CmbMonitor" IsVisible="False" MinWidth="160" VerticalAlignment="Center" Margin="0,0,6,0" IsEnabled="{Binding IsStreaming}" SelectionChanged="OnMonitorChanged" ToolTip.Tip="Chọn màn hình của máy đích" />
-            <kz:KzButton Name="BtnDisplayMode" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnDisplayModeClick" ToolTip.Tip="{Binding DisplayModeTooltip}">
+        <!-- Công cụ — tự xuống hàng khi cửa sổ hẹp -->
+        <WrapPanel Name="RightToolsPanel"
+                   Grid.Row="0" Grid.Column="1"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Center">
+            <ComboBox Name="CmbMonitor" IsVisible="False" MinWidth="160" VerticalAlignment="Center" Margin="0,2,6,2" IsEnabled="{Binding IsStreaming}" SelectionChanged="OnMonitorChanged" ToolTip.Tip="Chọn màn hình của máy đích" />
+            <kz:KzButton Name="BtnDisplayMode" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnDisplayModeClick" ToolTip.Tip="{Binding DisplayModeTooltip}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <controls:LucideIcon Data="{StaticResource ic.maximize}" />
                 <TextBlock Text="{Binding DisplayModeText}" VerticalAlignment="Center" />
               </StackPanel>
             </kz:KzButton>
-            <kz:KzButton Name="BtnFiles" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnFilesClick" ToolTip.Tip="Gửi/nhận file với máy đích (cần agent 1.2+)">
+            <kz:KzButton Name="BtnBrowseFiles" Classes="tb" Margin="1,2" Click="OnBrowseFilesClick" ToolTip.Tip="Duyệt &amp; truyền file hai khung (máy này ↔ máy đích) qua SFTP — cần SSH user/password của máy đích">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <controls:LucideIcon Data="{StaticResource ic.folder}" />
-                <TextBlock Text="File" VerticalAlignment="Center" />
+                <controls:LucideIcon Data="{StaticResource ic.folder-open}" />
+                <TextBlock Text="Duyệt file" VerticalAlignment="Center" />
               </StackPanel>
             </kz:KzButton>
-            <kz:KzButton Name="BtnCad" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnCtrlAltDelClick" ToolTip.Tip="Gửi Ctrl+Alt+Del tới máy đích (không bị hệ điều hành máy này chặn)">
+            <kz:KzButton Name="BtnCad" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnCtrlAltDelClick" ToolTip.Tip="Gửi Ctrl+Alt+Del tới máy đích (không bị hệ điều hành máy này chặn)">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <controls:LucideIcon Data="{StaticResource ic.keyboard}" />
+                <controls:LucideIcon Data="{StaticResource ic.lock}" />
                 <TextBlock Text="Ctrl+Alt+Del" VerticalAlignment="Center" />
               </StackPanel>
             </kz:KzButton>
-            <ToggleButton Name="BtnScan" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnScanModeClick" ToolTip.Tip="Gửi vị trí phím thay vì ký tự — gõ đúng khi layout hai máy khác nhau (cần agent 1.2+)">
+            <kz:KzButton Name="BtnVirtualKb" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnVirtualKeyboardClick" ToolTip.Tip="Mở bàn phím ảo — bấm phím/tổ hợp phím để gửi tới máy đích (kể cả Win, Alt+Tab… mà máy này chặn)">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <controls:LucideIcon Data="{StaticResource ic.keyboard}" />
-                <TextBlock Text="Phím vật lý" VerticalAlignment="Center" />
+                <TextBlock Text="Phím ảo" VerticalAlignment="Center" />
+              </StackPanel>
+            </kz:KzButton>
+            <Rectangle Classes="sep" />
+            <ToggleButton Name="BtnPrivacy" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnPrivacyClick" ToolTip.Tip="Riêng tư — che màn hình máy đích" AutomationProperties.Name="Riêng tư">
+              <controls:LucideIcon Data="{StaticResource ic.eye-off}" />
+            </ToggleButton>
+            <kz:KzButton Name="BtnSysInfo" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnSysInfoClick" ToolTip.Tip="Thông tin phần cứng / hệ thống" AutomationProperties.Name="Thông tin hệ thống">
+              <controls:LucideIcon Data="{StaticResource ic.cpu}" />
+            </kz:KzButton>
+            <ToggleButton Name="BtnRecord" Classes="tb" Margin="1,2" IsEnabled="{Binding IsStreaming}" Click="OnRecordClick" ToolTip.Tip="Ghi hình phiên điều khiển">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:LucideIcon Data="{StaticResource ic.circle-dot}" />
+                <TextBlock Name="TxtRecord" Text="Ghi hình" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
             <Rectangle Classes="sep" />
-            <ToggleButton Name="BtnPrivacy" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnPrivacyClick" ToolTip.Tip="Riêng tư — che màn hình máy đích" AutomationProperties.Name="Riêng tư">
-              <controls:LucideIcon Data="{StaticResource ic.eye-off}" />
-            </ToggleButton>
-            <kz:KzButton Name="BtnSysInfo" Classes="tb" IsEnabled="{Binding IsStreaming}" Click="OnSysInfoClick" ToolTip.Tip="Thông tin phần cứng / hệ thống" AutomationProperties.Name="Thông tin hệ thống">
-              <controls:LucideIcon Data="{StaticResource ic.cpu}" />
-            </kz:KzButton>
-            <ToggleButton Name="BtnRecord" Classes="tb" Content="Ghi hình" IsEnabled="{Binding IsStreaming}" Click="OnRecordClick" ToolTip.Tip="Ghi hình phiên điều khiển" />
-            <Rectangle Classes="sep" />
             <kz:KzButton Name="BtnDisconnect"
                          Classes="tb"
+                         Margin="1,2"
                          Background="#1FEF4444"
                          BorderBrush="#80F87171"
                          BorderThickness="1"
@@ -164,7 +185,7 @@
                 <TextBlock Text="Ngắt kết nối" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
             </kz:KzButton>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 

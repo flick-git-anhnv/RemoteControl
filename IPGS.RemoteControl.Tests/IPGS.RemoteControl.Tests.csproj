@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +13,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +26,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Interfaces.cs" Link="Capture\Interfaces.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\MonitorInfo.cs" Link="Capture\MonitorInfo.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\AgentOptions.cs" Link="Capture\AgentOptions.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\ScreenCaptureBroadcaster.cs" Link="Capture\ScreenCaptureBroadcaster.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Interop\X11Interop.cs" Link="Interop\X11Interop.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Interop\X11DisplayResolver.cs" Link="Interop\X11DisplayResolver.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\FrameChangeDetector.cs" Link="Capture\FrameChangeDetector.cs" />
@@ -31,6 +37,34 @@
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\AdaptiveRateController.cs" Link="Net\AdaptiveRateController.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\AdaptiveFpsController.cs" Link="Net\AdaptiveFpsController.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\StreamStats.cs" Link="Net\StreamStats.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Auth\AuthManager.cs" Link="Auth\AuthManager.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\FileTransferHandler.cs" Link="Net\FileTransferHandler.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\TlsCertificateProvider.cs" Link="Net\TlsCertificateProvider.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\ClientSession.cs" Link="Net\ClientSession.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Net\TcpServer.cs" Link="Net\TcpServer.cs" />
+    <!-- WinAgent: chỉ phần tra bảng phím / quy đổi toạ độ (test không gọi SendInput thật) -->
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Native\NativeMethods.cs" Link="WinAgent\NativeMethods.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Platform\InputDesktopSwitcher.cs" Link="WinAgent\InputDesktopSwitcher.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Service\SessionWorkerBroker.cs" Link="WinAgent\SessionWorkerBroker.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Input\InputSender.cs" Link="WinAgent\InputSender.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Input\Win32KeyboardInjector.cs" Link="WinAgent\Win32KeyboardInjector.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Input\Win32MouseInjector.cs" Link="WinAgent\Win32MouseInjector.cs" />
+    <Compile Include="..\IPGS.RemoteControl.WinAgent\Capture\GdiScreenCapturer.cs" Link="WinAgent\GdiScreenCapturer.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\JpegEncoder.cs" Link="Capture\JpegEncoder.cs" />
+    <!-- ArmDrmAgent: kiểm thử logic thuần (pixel converter, evdev mapping/events, platform, privacy, copying encoder) -->
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Interop\LibDrmInterop.cs" Link="ArmDrmAgent\LibDrmInterop.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Interop\LinuxInputInterop.cs" Link="ArmDrmAgent\LinuxInputInterop.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Capture\DrmPixelConverter.cs" Link="ArmDrmAgent\DrmPixelConverter.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Capture\DrmScreenCapturer.cs" Link="ArmDrmAgent\DrmScreenCapturer.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Capture\CopyingFrameEncoder.cs" Link="ArmDrmAgent\CopyingFrameEncoder.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Capture\ArmDrmTurboJpegEncoder.cs" Link="ArmDrmAgent\ArmDrmTurboJpegEncoder.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Capture\ArmDrmPipelinedBroadcaster.cs" Link="ArmDrmAgent\ArmDrmPipelinedBroadcaster.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Input\EvdevTouchMouseInjector.cs" Link="ArmDrmAgent\EvdevTouchMouseInjector.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Input\NoopKeyboardInjector.cs" Link="ArmDrmAgent\NoopKeyboardInjector.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Platform\ArmDrmMonitorProvider.cs" Link="ArmDrmAgent\ArmDrmMonitorProvider.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Platform\ArmDrmClipboardService.cs" Link="ArmDrmAgent\ArmDrmClipboardService.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Platform\ArmDrmPrivacyScreen.cs" Link="ArmDrmAgent\ArmDrmPrivacyScreen.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ArmDrmAgent\Platform\ArmDrmDesktopPlatformService.cs" Link="ArmDrmAgent\ArmDrmDesktopPlatformService.cs" />
   </ItemGroup>
 
 </Project>

@@ -286,7 +286,7 @@ def convert_md_to_docx(md_path: Path, output_path: Path, logo_path: str | None):
             return
 
         # Lọc bỏ dòng phân cách |---|---|
-        data_rows = [r for r in table_rows if not re.match(r"^\|[\s\-|:]+\|$", r[0] if r else "")]
+        data_rows = [r for r in table_rows if not (r and all(re.fullmatch(r"\s*:?-+:?\s*", c) for c in r))]  # cells đã tách theo "|"
 
         if not data_rows:
             in_table = False

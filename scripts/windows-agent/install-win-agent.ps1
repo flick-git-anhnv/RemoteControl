@@ -28,8 +28,20 @@ param(
     [string]   $Token            = '',
     [int]      $TargetFps        = 30,
     [int]      $JpegQuality      = 70,
+    # Số máy remote được xem/điều khiển cùng lúc: 0 = không giới hạn, 1-5; -1 = giữ nguyên cấu hình hiện có.
+    [int]      $MaxConcurrentClients = -1,
     [switch]   $StartImmediately = $true,
-    [switch]   $Uninstall
+    [switch]   $Uninstall,
+    # Có -AllUsers: task chạy lúc đăng nhập của BẤT KỲ user nào (nhóm BUILTIN\Users), không gắn với 1 user cụ thể.
+    # Không có (mặc định, CCU cài từ xa dùng cách này): task gắn với user đang ngồi ở Desktop như cũ.
+    [switch]   $AllUsers,
+    # Chứng chỉ TLS + log để ngoài Program Files: user đăng nhập có thể không ghi được vào Program Files
+    # → chứng chỉ đổi mỗi lần khởi động → CCU (ghim vân tay) từ chối.
+    [string]   $DataDir          = (Join-Path $env:ProgramData 'KztekWinAgent'),
+    # Tự đăng nhập Windows bằng user này sau khi khởi động lại → task 'lúc đăng nhập' chạy → agent tự lên
+    # (tương đương service Ubuntu). Bỏ qua nếu máy đã tự đăng nhập bằng một user KHÁC.
+    [string]   $AutoLogonUser     = '',
+    [string]   $AutoLogonPassword = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +59,11 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 function Stop-Agent {
+    $svc = Get-Service -Name $TaskName -ErrorAction SilentlyContinue
+    if ($svc -and $svc.Status -ne 'Stopped') {
+        Stop-Service -Name $TaskName -Force -ErrorAction SilentlyContinue
+        try { $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(8)) } catch { }
+    }
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue |
         Stop-Process -Force -ErrorAction SilentlyContinue
@@ -55,6 +72,9 @@ function Stop-Agent {
 
 if ($Uninstall) {
     Stop-Agent
+    if (Get-Service -Name $TaskName -ErrorAction SilentlyContinue) {
+        & sc.exe delete $TaskName | Out-Null
+    }
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -DisplayName $FwRule -ErrorAction SilentlyContinue
     if (Test-Path $InstallDir) {
@@ -98,6 +118,16 @@ if ($null -ne $existingCertBytes -and -not (Test-Path $existingCertPath)) {
     [IO.File]::WriteAllBytes($existingCertPath, $existingCertBytes)
 }
 
+# ── Thư mục dữ liệu (TLS cert + log) trong ProgramData, user thường được ghi ──
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+& icacls.exe $DataDir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null   # BUILTIN\Users: Modify
+$dataCertPath = Join-Path $DataDir $tlsCertName
+# Nâng cấp từ bản cũ: chứng chỉ đang nằm cạnh exe → chuyển sang DataDir để GIỮ NGUYÊN vân tay đã ghim trên CCU.
+if (-not (Test-Path $dataCertPath) -and (Test-Path $existingCertPath)) {
+    Copy-Item $existingCertPath $dataCertPath -Force
+}
+if (Test-Path $existingCertPath) { Remove-Item $existingCertPath -Force -ErrorAction SilentlyContinue }
+
 # ── appsettings.json ─────────────────────────────────────────────────────
 $cfgPath = Join-Path $InstallDir 'appsettings.json'
 if (-not (Test-Path $cfgPath)) {
@@ -133,11 +163,15 @@ if ($Token) {
 
 $rc.Port = $Port
 $rc.AllowedClientIPs = @($AllowedClientIPs)
+$rc | Add-Member -NotePropertyName 'TlsCertPath' -NotePropertyValue $dataCertPath -Force
 if ($TargetFps -gt 0) {
     $rc | Add-Member -NotePropertyName 'TargetFps' -NotePropertyValue $TargetFps -Force
 }
 if ($JpegQuality -gt 0) {
     $rc | Add-Member -NotePropertyName 'JpegQuality' -NotePropertyValue $JpegQuality -Force
+}
+if ($MaxConcurrentClients -ge 0) {
+    $rc | Add-Member -NotePropertyName 'MaxConcurrentClients' -NotePropertyValue ([Math]::Min(5, $MaxConcurrentClients)) -Force
 }
 
 # UTF-8 không BOM để .NET đọc JSON chắc chắn.
@@ -158,77 +192,51 @@ try {
     & powercfg.exe /change standby-timeout-dc 0
 } catch { }
 
-# ── Xác định User đang đăng nhập Desktop (hỗ trợ cả khi cài từ xa qua SSH) ─
-function Resolve-InteractiveDesktopUser {
-    try {
-        $csUser = (Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
-        if (-not [string]::IsNullOrWhiteSpace($csUser)) {
-            return $csUser
-        }
-    } catch { }
+# ── Dọn Scheduled Task cũ (nếu nâng cấp từ bản Task Scheduler) ──────────
+Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
 
-    try {
-        $explorerProc = Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe'" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($explorerProc) {
-            $owner = Invoke-CimMethod -InputObject $explorerProc -MethodName GetOwner -ErrorAction SilentlyContinue
-            if ($owner -and -not [string]::IsNullOrWhiteSpace($owner.User)) {
-                if (-not [string]::IsNullOrWhiteSpace($owner.Domain)) {
-                    return "$($owner.Domain)\$($owner.User)"
-                }
-                return "$env:COMPUTERNAME\$($owner.User)"
-            }
-        }
-    } catch { }
+# ── Đăng ký Windows Service (LocalSystem → tự động chạy vào Console Session với quyền SYSTEM) ─
+$exePath = Join-Path $InstallDir $Exe
+$logPath = Join-Path $DataDir 'agent.log'
+$binPath = "`"$exePath`" --service --log `"$logPath`""
+if (Get-Service -Name $TaskName -ErrorAction SilentlyContinue) {
+    & sc.exe delete $TaskName | Out-Null
+    Start-Sleep -Milliseconds 500
+}
+New-Service -Name $TaskName `
+    -BinaryPathName $binPath `
+    -DisplayName 'KZTEK WinAgent Remote Control' `
+    -StartupType Automatic `
+    -Description 'Dich vu dieu khien tu xa man hinh Windows (quyen SYSTEM, ho tro UAC & Lock Screen).' | Out-Null
+& sc.exe failure $TaskName reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 
-    try {
-        $quserOut = & quser.exe 2>$null
-        if ($quserOut) {
-            foreach ($line in ($quserOut | Select-Object -Skip 1)) {
-                $clean = ($line -replace '^\s*>?', '').Trim()
-                if ($clean -match '^(\S+)\s+') {
-                    $u = $Matches[1]
-                    if (-not [string]::IsNullOrWhiteSpace($u)) {
-                        return "$env:COMPUTERNAME\$u"
-                    }
-                }
-            }
-        }
-    } catch { }
-
-    if (-not [string]::IsNullOrWhiteSpace($env:USERDOMAIN) -and -not [string]::IsNullOrWhiteSpace($env:USERNAME)) {
-        return "$env:USERDOMAIN\$env:USERNAME"
+# ── AutoLogon (tuỳ chọn) ─────────────────────────────────────────────────
+if (-not [string]::IsNullOrWhiteSpace($AutoLogonUser)) {
+    $wl      = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    $wlCur   = Get-ItemProperty -Path $wl -ErrorAction SilentlyContinue
+    $curUser = [string]$wlCur.DefaultUserName
+    $curLeaf = ($curUser -split '\\')[-1]
+    $newLeaf = ($AutoLogonUser -split '\\')[-1]
+    if ($wlCur.AutoAdminLogon -eq '1' -and $curLeaf -and $curLeaf -ine $newLeaf) {
+        Write-Host "  [AutoLogon] Máy đã tự đăng nhập bằng '$curUser' → giữ nguyên."
+    } else {
+        New-ItemProperty -Path $wl -Name 'AutoAdminLogon'  -Value '1'               -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $wl -Name 'DefaultUserName' -Value $AutoLogonUser     -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $wl -Name 'DefaultPassword' -Value $AutoLogonPassword -PropertyType String -Force | Out-Null
+        Write-Host "  [AutoLogon] Đã bật tự đăng nhập Windows cho '$AutoLogonUser'."
     }
-    return $env:USERNAME
 }
 
-$desktopUser = Resolve-InteractiveDesktopUser
-
-# ── Scheduled Task ───────────────────────────────────────────────────────
-$exePath = Join-Path $InstallDir $Exe
-$logPath = Join-Path $InstallDir 'agent.log'
-$action  = New-ScheduledTaskAction -Execute $exePath -Argument "--hide-console --log `"$logPath`"" -WorkingDirectory $InstallDir
-$trigger = New-ScheduledTaskTrigger -AtLogOn
-$trigger.UserId = $desktopUser
-$taskPrincipal = New-ScheduledTaskPrincipal -UserId $desktopUser -LogonType Interactive -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-    -MultipleInstances IgnoreNew
-
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $taskPrincipal -Settings $settings -Force | Out-Null
-
 if ($StartImmediately) {
-    try {
-        Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-    } catch {
-        Write-Host "  [Cảnh báo] Chưa thể khởi chạy ngay Scheduled Task '$TaskName' (User '$desktopUser' có thể chưa đăng nhập vào Desktop): $($_.Exception.Message)" -ForegroundColor Yellow
-    }
+    Start-Service -Name $TaskName -ErrorAction Stop
 }
 
 Write-Host ''
-Write-Host 'Đã cài WinAgent thành công.' -ForegroundColor Green
+Write-Host 'Đã cài WinAgent Windows Service (LocalSystem) thành công.' -ForegroundColor Green
 Write-Host "  Thư mục     : $InstallDir"
 Write-Host "  Cổng        : $Port (TCP)"
 Write-Host "  FPS / JPEG  : $TargetFps FPS / Quality $JpegQuality"
 Write-Host "  Token       : $($rc.Token)    <- nhập vào CCU khi thêm máy"
 Write-Host "  Log         : $logPath"
-Write-Host "  Chạy        : Scheduled Task '$TaskName' (User: $desktopUser, Interactive/Highest)"
+Write-Host "  TLS cert    : $dataCertPath"
+Write-Host "  Chạy        : Scheduled Task '$TaskName' ($runAs, Highest)"

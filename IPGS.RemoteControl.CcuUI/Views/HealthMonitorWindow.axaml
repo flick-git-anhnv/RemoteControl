@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:IPGS.RemoteControl.CcuUI.Views"
         xmlns:controls="clr-namespace:IPGS.RemoteControl.CcuUI.Controls"
         x:Class="IPGS.RemoteControl.CcuUI.Views.HealthMonitorWindow"
-        Title="Giám sát máy khách"
+        Title="Giám sát máy đích"
         Width="1000" Height="740"
         Background="{DynamicResource kz.brush.surface.app}"
         WindowStartupLocation="CenterOwner">
@@ -36,7 +36,7 @@
     <Border Grid.Row="0" Classes="app-header">
       <Grid ColumnDefinitions="Auto,*">
         <controls:LucideIcon Grid.Column="0" Data="{StaticResource ic.activity}" Foreground="{DynamicResource kz.brush.orange.500}" Width="20" Height="20" Margin="0,0,12,0" />
-        <TextBlock Grid.Column="1" x:Name="PART_TitleText" Classes="h-title" Text="Giám sát - Máy khách" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" x:Name="PART_TitleText" Classes="h-title" Text="Giám sát - Máy đích" VerticalAlignment="Center" />
       </Grid>
     </Border>
 
@@ -104,19 +104,29 @@
 
         <!-- Tiến trình -->
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto,Auto">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="1">
               <TextBlock Classes="section-title" Text="Tiến trình dùng nhiều CPU nhất" />
-              <TextBlock Classes="muted" Text="Chọn 1 dòng rồi bấm Kết thúc tiến trình (hoặc chuột phải / phím Delete)" />
+              <TextBlock Classes="muted" Text="Chọn 1 dòng rồi bấm Chi tiết / Kết thúc tiến trình (nhấp đúp = chi tiết, chuột phải, phím Delete)" TextWrapping="Wrap" />
             </StackPanel>
-            <kz:KzButton Grid.Column="1" x:Name="PART_BtnKillTask" Classes="kz-outline" Margin="0,0,8,0" IsEnabled="False"
+            <TextBox Grid.Column="1" x:Name="PART_ProcFilter" Width="210" Margin="8,0,8,0" VerticalAlignment="Center"
+                     PlaceholderText="Lọc theo tên / user / PID…"
+                     ToolTip.Tip="Lọc trong toàn bộ tiến trình của máy đích (không chỉ 15 dòng đầu)" />
+            <kz:KzButton Grid.Column="2" x:Name="PART_BtnProcDetail" Classes="kz-outline" Margin="0,0,8,0" IsEnabled="False"
+                         ToolTip.Tip="Xem chi tiết tiến trình đang chọn: lệnh đầy đủ, file chạy, service chứa nó">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:LucideIcon Data="{StaticResource ic.info}" />
+                <TextBlock Text="Chi tiết" VerticalAlignment="Center" />
+              </StackPanel>
+            </kz:KzButton>
+            <kz:KzButton Grid.Column="3" x:Name="PART_BtnKillTask" Classes="kz-outline" Margin="0,0,8,0" IsEnabled="False"
                          ToolTip.Tip="Buộc dừng ngay (kill -9) — dùng khi tiến trình bị treo, không phản hồi Kết thúc">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <controls:LucideIcon Data="{StaticResource ic.circle-x}" />
                 <TextBlock Text="Buộc dừng" VerticalAlignment="Center" />
               </StackPanel>
             </kz:KzButton>
-            <kz:KzButton Grid.Column="2" x:Name="PART_BtnEndTask" Classes="kz-danger" IsEnabled="False"
+            <kz:KzButton Grid.Column="4" x:Name="PART_BtnEndTask" Classes="kz-danger" IsEnabled="False"
                          ToolTip.Tip="Gửi tín hiệu kết thúc (kill -TERM) — tiến trình được đóng an toàn">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <controls:LucideIcon Data="{StaticResource ic.power}" />
@@ -126,7 +136,7 @@
           </Grid>
           <DataGrid x:Name="PART_ProcessList"
                     AutoGenerateColumns="False"
-                    CanUserSortColumns="False"
+                    CanUserSortColumns="True"
                     IsReadOnly="True"
                     SelectionMode="Single"
                     HeadersVisibility="Column"
@@ -134,6 +144,9 @@
                     x:DataType="local:ProcessItem">
             <DataGrid.ContextMenu>
               <ContextMenu>
+                <MenuItem x:Name="PART_MenuProcDetail" Header="Xem chi tiết">
+                  <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.info}" /></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem x:Name="PART_MenuEndTask" Header="Kết thúc tiến trình">
                   <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.power}" /></MenuItem.Icon>
                 </MenuItem>
@@ -142,12 +155,20 @@
                 </MenuItem>
               </ContextMenu>
             </DataGrid.ContextMenu>
+            <DataGrid.Styles>
+              <Style Selector="DataGridColumnHeader /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+              </Style>
+              <Style Selector="DataGridColumnHeader /template/ Path#SortIcon">
+                <Setter Property="IsVisible" Value="False" />
+              </Style>
+            </DataGrid.Styles>
             <DataGrid.Columns>
-              <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="100" />
-              <DataGridTextColumn Header="Người dùng" Binding="{Binding User}" Width="140" />
-              <DataGridTextColumn Header="CPU %" Binding="{Binding Cpu}" Width="100" />
-              <DataGridTextColumn Header="RAM %" Binding="{Binding Mem}" Width="100" />
-              <DataGridTextColumn Header="Lệnh" Binding="{Binding Command}" Width="*" />
+              <DataGridTextColumn Header="PID" SortMemberPath="Pid" Binding="{Binding Pid}" Width="100" />
+              <DataGridTextColumn Header="Người dùng" SortMemberPath="User" Binding="{Binding User}" Width="140" />
+              <DataGridTextColumn Header="CPU %" SortMemberPath="Cpu" Binding="{Binding Cpu}" Width="115" />
+              <DataGridTextColumn Header="RAM %" SortMemberPath="Mem" Binding="{Binding Mem}" Width="115" />
+              <DataGridTextColumn Header="Lệnh" SortMemberPath="Command" Binding="{Binding Command}" Width="*" />
             </DataGrid.Columns>
           </DataGrid>
         </StackPanel>

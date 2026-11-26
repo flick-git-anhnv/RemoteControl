@@ -52,7 +52,7 @@
             <TextBlock Text="Thiết lập máy chủ NFS (chạy trên máy Ubuntu CHỨA thư mục)" FontWeight="SemiBold" FontSize="12" Foreground="#92400E" />
             <TextBlock FontSize="12" Foreground="#92400E" TextWrapping="Wrap"
                        Text="Máy chủ phải có trong danh sách với IP trùng ô 'IP máy chủ share' và đã nhập SSH user/password. Cài nfs-kernel-server và export thư mục ở ô 'Đường dẫn export' cho các dải IP bên dưới." />
-            <kz:KzTextBox x:Name="PART_AllowedClients" Text="192.168.0.0/16,10.0.0.0/8,172.16.0.0/12" PlaceholderText="Dải IP máy khách được phép" />
+            <kz:KzTextBox x:Name="PART_AllowedClients" Text="192.168.0.0/16,10.0.0.0/8,172.16.0.0/12" PlaceholderText="Dải IP máy đích được phép" />
             <kz:KzButton x:Name="PART_BtnSetupServer" Content="Thiết lập máy chủ NFS" KzSize="Sm" HorizontalAlignment="Left" />
           </StackPanel>
         </Border>

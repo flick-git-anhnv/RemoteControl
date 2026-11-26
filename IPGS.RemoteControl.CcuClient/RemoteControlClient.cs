@@ -97,6 +97,8 @@ public sealed class RemoteControlClient : IRemoteControlClient
     public event EventHandler<string>? ChatMessageReceived;
     public event EventHandler<string>? ClipboardDataReceived;
     public event EventHandler<string>? SysInfoReceived;
+    /// <summary>Agent (≥ 1.3) báo trạng thái thật của chế độ riêng tư sau mỗi lần bật/tắt (false = không che được).</summary>
+    public event EventHandler<bool>? PrivacyModeChanged;
     /// <summary>Báo vân tay SHA-256 chứng chỉ TLS máy đích khi kết nối thành công (audit S3).</summary>
     public event EventHandler<string>? TlsCertificateValidated;
     /// <summary>Vân tay SHA-256 kỳ vọng của máy đích (null nếu chấp nhận TOFU lần đầu).</summary>
@@ -816,6 +818,10 @@ public sealed class RemoteControlClient : IRemoteControlClient
 
                 case MessageType.SysInfoResp:
                     SysInfoReceived?.Invoke(this, MessageCodec.DecodeStringMessage(payload));
+                    break;
+
+                case MessageType.PrivacyMode:
+                    PrivacyModeChanged?.Invoke(this, MessageCodec.DecodeBooleanMessage(payload));
                     break;
 
                 default:

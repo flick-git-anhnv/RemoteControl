@@ -71,6 +71,13 @@ public static partial class HeadlessResolutionAdapter
     public const string SyntheticModeName = "1920x1080_60.00";
     public const string TargetResolutionPrefix = "1920x1080";
 
+    private static readonly TimeSpan LxqtRefreshCooldown = TimeSpan.FromMinutes(2);
+    private const int MaxConsecutiveLxqtRefreshAttempts = 2;
+
+    private static readonly object s_lxqtRefreshLock = new();
+    private static DateTimeOffset s_lastLxqtRefreshUtc = DateTimeOffset.MinValue;
+    private static int s_consecutiveLxqtRefreshAttempts;
+
     // Modeline CVT chuẩn VESA cho 1920x1080 @ 60Hz
     private static readonly string[] s_newModeArgs =
     [
@@ -93,6 +100,9 @@ public static partial class HeadlessResolutionAdapter
 
     [GeneratedRegex(@"^\s*([0-9]+x[0-9]+_[0-9.]+)\s+\([0-9a-fx]+\)", RegexOptions.IgnoreCase)]
     private static partial Regex GlobalUnattachedModeRegex();
+
+    [GeneratedRegex(@"^\s*0x[0-9a-fA-F]+\s+""([^""]+)""\s*:\s*\([^)]*\)\s+(\d+)x(\d+)[+-]\d+[+-]\d+", RegexOptions.IgnoreCase)]
+    private static partial Regex XwininfoWindowRegex();
 
     /// <summary>
     /// Phân tích kết quả văn bản của lệnh <c>xrandr --current</c>.
@@ -260,6 +270,154 @@ public static partial class HeadlessResolutionAdapter
     }
 
     /// <summary>
+    /// Phân tích output của <c>xwininfo -root -tree</c> để phát hiện cửa sổ LXQt
+    /// (<c>pcmanfm-desktop0</c> hoặc <c>LXQt Panel</c>) bị kẹt kích thước nhỏ hơn màn hình hiện tại
+    /// (ví dụ kẹt <c>1024x768+0+0</c> / <c>1024x32+0+736</c> trên nền đen <c>1920x1080</c>).
+    /// </summary>
+    public static bool HasUndersizedLxqtWindows(string? xwininfoOutput, int screenWidth, int screenHeight)
+    {
+        if (string.IsNullOrWhiteSpace(xwininfoOutput) || screenWidth <= 0 || screenHeight <= 0)
+            return false;
+
+        foreach (string rawLine in xwininfoOutput.Split('\n'))
+        {
+            var match = XwininfoWindowRegex().Match(rawLine);
+            if (!match.Success)
+                continue;
+
+            string title = match.Groups[1].Value;
+            if (!int.TryParse(match.Groups[2].Value, out int w) ||
+                !int.TryParse(match.Groups[3].Value, out int h) ||
+                w <= 0 || h <= 0)
+            {
+                continue;
+            }
+
+            if (title.StartsWith("pcmanfm-desktop", StringComparison.OrdinalIgnoreCase))
+            {
+                if (w < screenWidth || h < screenHeight)
+                    return true;
+            }
+            else if (string.Equals(title, "LXQt Panel", StringComparison.OrdinalIgnoreCase))
+            {
+                // Panel ngang chuẩn rộng bằng screenWidth; panel dọc chuẩn cao bằng screenHeight.
+                // Khi bị kẹt 1024x768 trên màn 1920x1080, cả chiều rộng lẫn chiều cao đều nhỏ hơn screen.
+                if (w < screenWidth && h < screenHeight)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Xác định phiên desktop hiện tại có phải LXQt hay không từ danh sách tên tiến trình (<c>ps -eo comm=</c>).
+    /// Tuyệt đối trả về <c>false</c> nếu <c>gnome-shell</c> đang chạy.
+    /// </summary>
+    public static bool IsLxqtDesktopSession(string? processCommOutput)
+    {
+        if (string.IsNullOrWhiteSpace(processCommOutput))
+            return false;
+
+        bool hasLxqtProcess = false;
+        foreach (string rawLine in processCommOutput.Split('\n'))
+        {
+            string procName = rawLine.Trim();
+            if (procName.Length == 0)
+                continue;
+
+            if (string.Equals(procName, "gnome-shell", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (string.Equals(procName, "lxqt-session", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(procName, "pcmanfm-qt", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(procName, "lxqt-panel", StringComparison.OrdinalIgnoreCase))
+            {
+                hasLxqtProcess = true;
+            }
+        }
+
+        return hasLxqtProcess;
+    }
+
+    internal static bool ShouldAttemptLxqtRefresh(
+        DateTimeOffset nowUtc,
+        DateTimeOffset lastRefreshUtc,
+        int consecutiveAttempts,
+        bool justAppliedHeadless1080p)
+    {
+        if (justAppliedHeadless1080p)
+            return true;
+
+        if (consecutiveAttempts >= MaxConsecutiveLxqtRefreshAttempts)
+            return false;
+
+        if (lastRefreshUtc != DateTimeOffset.MinValue &&
+            nowUtc - lastRefreshUtc < LxqtRefreshCooldown)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    internal static string BuildX11AndDbusEnvPrelude()
+    {
+        return string.Join("\n",
+            "uid=$(id -u)",
+            "export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$uid}\"",
+            "sysenv=$(systemctl --user show-environment 2>/dev/null || true)",
+            "if [ -z \"${DISPLAY:-}\" ]; then",
+            "  DISPLAY=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^DISPLAY=//p' | head -n1)",
+            "fi",
+            "export DISPLAY=\"${DISPLAY:-:0}\"",
+            "if [ -z \"${XAUTHORITY:-}\" ] || [ ! -r \"${XAUTHORITY:-}\" ]; then",
+            "  xa=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^XAUTHORITY=//p' | head -n1)",
+            "  [ -n \"$xa\" ] && [ -r \"$xa\" ] || xa=$(ls \"$HOME/.Xauthority\" \"/run/user/$uid/gdm/Xauthority\" \"/run/user/$uid\"/xauth_* /tmp/xauth_* 2>/dev/null | head -n1 || true)",
+            "  [ -n \"$xa\" ] && [ -r \"$xa\" ] || xa=$(ps -eo comm,args 2>/dev/null | awk '$1 ~ /^Xorg/ { for (i=2; i<=NF; i++) if ($i==\"-auth\" && i<NF) { print $(i+1); exit } }')",
+            "  [ -n \"$xa\" ] && export XAUTHORITY=\"$xa\"",
+            "fi",
+            "if [ -z \"${DBUS_SESSION_BUS_ADDRESS:-}\" ]; then",
+            "  dbus=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n1)",
+            "  if [ -n \"$dbus\" ]; then",
+            "    export DBUS_SESSION_BUS_ADDRESS=\"$dbus\"",
+            "  elif [ -S \"$XDG_RUNTIME_DIR/bus\" ]; then",
+            "    export DBUS_SESSION_BUS_ADDRESS=\"unix:path=$XDG_RUNTIME_DIR/bus\"",
+            "  fi",
+            "fi");
+    }
+
+    internal static string BuildLxqtRefreshBashScript()
+    {
+        return string.Join("\n",
+            BuildX11AndDbusEnvPrelude(),
+            "export XDG_CURRENT_DESKTOP=\"${XDG_CURRENT_DESKTOP:-LXQt}\"",
+            "export QT_QPA_PLATFORM=\"${QT_QPA_PLATFORM:-xcb}\"",
+            "old_pcman=$(pgrep -u \"$uid\" -x pcmanfm-qt 2>/dev/null | tr '\\n' ' ' || true)",
+            "old_panel=$(pgrep -u \"$uid\" -x lxqt-panel 2>/dev/null | tr '\\n' ' ' || true)",
+            "timeout 2 pcmanfm-qt --desktop-off >/dev/null 2>&1 || true",
+            "pkill -u \"$uid\" -TERM -x pcmanfm-qt 2>/dev/null || true",
+            "pkill -u \"$uid\" -TERM -x lxqt-panel 2>/dev/null || true",
+            "i=0",
+            "while [ $i -lt 12 ]; do",
+            "  still_alive=0",
+            "  for p in $old_pcman $old_panel; do",
+            "    if kill -0 \"$p\" 2>/dev/null; then still_alive=1; break; fi",
+            "  done",
+            "  [ \"$still_alive\" = \"0\" ] && break",
+            "  sleep 0.1",
+            "  i=$((i+1))",
+            "done",
+            "sleep 0.3",
+            "if ! pgrep -u \"$uid\" -x pcmanfm-qt >/dev/null 2>&1; then",
+            "  nohup pcmanfm-qt --desktop --profile=lxqt >/dev/null 2>&1 </dev/null &",
+            "fi",
+            "if ! pgrep -u \"$uid\" -x lxqt-panel >/dev/null 2>&1; then",
+            "  nohup lxqt-panel >/dev/null 2>&1 </dev/null &",
+            "fi");
+    }
+
+    /// <summary>
     /// Kiểm tra và áp dụng độ phân giải phù hợp trên máy đích ZCU. Không bao giờ ném ngoại lệ làm gián đoạn Agent.
     /// </summary>
     public static async Task<bool> CheckAndAdaptAsync(
@@ -277,7 +435,21 @@ public static partial class HeadlessResolutionAdapter
             var decision = DecideAction(state);
 
             if (decision.Kind == ResolutionAdaptationKind.None)
+            {
+                bool hasPhysicalMonitor = state.Outputs.Any(o => o.HasPhysicalMonitor);
+                if (!hasPhysicalMonitor && state.CurrentWidth >= 1920 && state.CurrentHeight >= 1080)
+                {
+                    return await EnsureLxqtDesktopSizedAsync(
+                        state.CurrentWidth,
+                        state.CurrentHeight,
+                        justAppliedHeadless1080p: false,
+                        logInfo,
+                        logWarn,
+                        ct);
+                }
+
                 return false;
+            }
 
             if (decision.Kind == ResolutionAdaptationKind.RestorePhysicalMonitorAuto)
             {
@@ -314,6 +486,13 @@ public static partial class HeadlessResolutionAdapter
                 }
 
                 logInfo?.Invoke($"Đã tự động chuyển {decision.TargetOutput} sang chế độ Headless Full HD ({SyntheticModeName}).");
+                await EnsureLxqtDesktopSizedAsync(
+                    1920,
+                    1080,
+                    justAppliedHeadless1080p: true,
+                    logInfo,
+                    logWarn,
+                    ct);
                 return true;
             }
         }
@@ -329,11 +508,101 @@ public static partial class HeadlessResolutionAdapter
         return false;
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunXrandrAsync(
-        IReadOnlyList<string> args,
+    private static async Task<bool> EnsureLxqtDesktopSizedAsync(
+        int screenWidth,
+        int screenHeight,
+        bool justAppliedHeadless1080p,
+        Action<string>? logInfo,
+        Action<string>? logWarn,
         CancellationToken ct)
     {
-        var psi = new ProcessStartInfo("xrandr")
+        if (!OperatingSystem.IsLinux())
+            return false;
+
+        string? desktopEnv = Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP");
+        if (!string.IsNullOrEmpty(desktopEnv) &&
+            desktopEnv.Contains("GNOME", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var (psExit, psStdout, _) = await RunProcessAsync("ps", ["-eo", "comm="], TimeSpan.FromSeconds(3), ct);
+        if (psExit != 0 || !IsLxqtDesktopSession(psStdout))
+            return false;
+
+        if (justAppliedHeadless1080p)
+        {
+            await Task.Delay(500, ct);
+            lock (s_lxqtRefreshLock)
+            {
+                s_consecutiveLxqtRefreshAttempts = 0;
+                s_lastLxqtRefreshUtc = DateTimeOffset.MinValue;
+            }
+        }
+
+        string xwininfoCmd = BuildX11AndDbusEnvPrelude() + "\nxwininfo -root -tree";
+        var (xwExit, xwOut, xwErr) = await RunProcessAsync("bash", ["-c", xwininfoCmd], TimeSpan.FromSeconds(4), ct);
+
+        bool shouldRefresh;
+        if (xwExit == 0 && !string.IsNullOrWhiteSpace(xwOut))
+        {
+            shouldRefresh = HasUndersizedLxqtWindows(xwOut, screenWidth, screenHeight);
+            if (!shouldRefresh)
+            {
+                lock (s_lxqtRefreshLock)
+                {
+                    s_consecutiveLxqtRefreshAttempts = 0;
+                    s_lastLxqtRefreshUtc = DateTimeOffset.MinValue;
+                }
+                return false;
+            }
+        }
+        else
+        {
+            if (!justAppliedHeadless1080p)
+                return false;
+
+            logWarn?.Invoke($"Không thể đọc cây cửa sổ xwininfo trên LXQt ({xwErr.Trim()}) — thử làm mới desktop/panel một lần.");
+            shouldRefresh = true;
+        }
+
+        if (!shouldRefresh)
+            return false;
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        lock (s_lxqtRefreshLock)
+        {
+            if (!ShouldAttemptLxqtRefresh(nowUtc, s_lastLxqtRefreshUtc, s_consecutiveLxqtRefreshAttempts, justAppliedHeadless1080p))
+                return false;
+
+            s_lastLxqtRefreshUtc = nowUtc;
+            s_consecutiveLxqtRefreshAttempts++;
+        }
+
+        logInfo?.Invoke($"Phát hiện LXQt desktop/panel nhỏ hơn kích thước màn hình {screenWidth}x{screenHeight} trong chế độ headless — đang làm mới pcmanfm-qt và lxqt-panel...");
+        var (refExit, _, refErr) = await RunProcessAsync("bash", ["-c", BuildLxqtRefreshBashScript()], TimeSpan.FromSeconds(8), ct);
+        if (refExit != 0)
+        {
+            logWarn?.Invoke($"Làm mới LXQt desktop/panel trả về mã {refExit}: {refErr.Trim()}");
+            return false;
+        }
+
+        logInfo?.Invoke("Đã làm mới pcmanfm-qt và lxqt-panel theo độ phân giải headless 1920x1080.");
+        return true;
+    }
+
+    private static Task<(int ExitCode, string Stdout, string Stderr)> RunXrandrAsync(
+        IReadOnlyList<string> args,
+        CancellationToken ct)
+        => RunProcessAsync("xrandr", args, TimeSpan.FromSeconds(4), ct);
+
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
+        string fileName,
+        IReadOnlyList<string> args,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(fileName)
         {
             RedirectStandardOutput = true,
             RedirectStandardError  = true,
@@ -348,7 +617,7 @@ public static partial class HeadlessResolutionAdapter
         if (proc is null) return (-1, string.Empty, "Process.Start returned null");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(4));
+        cts.CancelAfter(timeout);
 
         var stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
         var stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);

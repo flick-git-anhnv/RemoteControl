@@ -18,8 +18,15 @@ copy /y "%~dp0autounattend.xml"           "%USB%\" >nul || goto fail
 copy /y "%~dp0SetupComplete.cmd"          "%DST%\" >nul || goto fail
 copy /y "%~dp0bootstrap-windows-ssh.ps1"  "%DST%\" >nul || goto fail
 copy /y "%~dp0OpenSSH-Win64.zip"          "%DST%\" >nul || goto fail
+if exist "%~dp0capture-golden-image.bat" (
+    copy /y "%~dp0capture-golden-image.bat" "%USB%\" >nul
+    copy /y "%~dp0capture-golden-image.bat" "%USB%\sources\" >nul
+)
+if exist "%~dp0prepare-golden-image.ps1" (
+    copy /y "%~dp0prepare-golden-image.ps1" "%DST%\" >nul
+)
 
-echo [OK] Da chep autounattend.xml vao %USB%\ va 3 file vao %DST%
+echo [OK] Da chep autounattend.xml, capture-golden-image.bat va cac script vao %USB%
 exit /b 0
 
 :fail

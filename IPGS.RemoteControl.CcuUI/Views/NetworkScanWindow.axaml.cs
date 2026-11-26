@@ -104,7 +104,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     progress,
                     ct);
 
-                PART_StatusText.Text = $"Hoàn tất — tìm thấy {_found.Count} máy đã cài ZcuAgent";
+                PART_StatusText.Text = $"Hoàn tất — tìm thấy {_found.Count} máy đã cài Remote Agent";
             }
             catch (OperationCanceledException)
             {

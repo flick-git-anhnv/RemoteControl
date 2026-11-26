@@ -150,8 +150,8 @@ exit 0
     /// Câu lệnh PowerShell thu thập đầy đủ sức khỏe máy đích Windows theo 5 section chuẩn:
     /// <c>===UPTIME===</c>, <c>===CPU===</c>, <c>===MEM===</c>, <c>===DISK===</c>, <c>===PROCS===</c>.
     /// </summary>
-    public const string WindowsHealthProbeCommand =
-        "powershell.exe -NoProfile -NonInteractive -Command \"" +
+    public const string WindowsHealthProbeScript =
+        "$ProgressPreference = 'SilentlyContinue'; " +
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
         "Write-Output '===UPTIME==='; " +
         "$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; " +
@@ -179,11 +179,76 @@ exit 0
         "}; " +
         "Write-Output '===PROCS==='; " +
         "$totRamBytes = if ($null -ne $os -and $os.TotalVisibleMemorySize -gt 0) { $os.TotalVisibleMemorySize * 1024.0 } else { 1.0 }; " +
-        "Get-Process -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 | ForEach-Object { " +
-        "$memPct = ($_.WorkingSet64 / $totRamBytes) * 100.0; " +
-        "$cpuSec = if ($null -ne $_.CPU) { $_.CPU } else { 0.0 }; " +
-        "Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0}|windows|{1:0.0}|{2:0.0}|{3}', $_.Id, $cpuSec, $memPct, $_.ProcessName)) " +
-        "}\"";
+        // CPU % từng tiến trình = thời gian CPU tăng thêm trong ~0,5 s / (thời gian đo × số nhân) — giống cột %CPU của top.
+        // ($_.CPU của Get-Process là TỔNG số giây CPU từ lúc chạy, không phải %.) Bỏ PID 0 (Idle: thời gian rảnh của máy).
+        "$ncpu = [Environment]::ProcessorCount; " +
+        "$t1 = @{}; foreach ($p in Get-Process -ErrorAction SilentlyContinue) { try { $t1[$p.Id] = $p.TotalProcessorTime.TotalMilliseconds } catch { } }; " +
+        "$sw = [System.Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 500; " +
+        // -IncludeUserName cần quyền admin (phiên SSH của user Administrators có sẵn) — thiếu quyền thì bỏ cột user.
+        "$procs = try { Get-Process -IncludeUserName -ErrorAction Stop } catch { Get-Process -ErrorAction SilentlyContinue }; " +
+        "$ms = [Math]::Max(1.0, $sw.Elapsed.TotalMilliseconds); " +
+        "$rows = foreach ($p in $procs) { if ($p.Id -eq 0) { continue }; $c = 0.0; " +
+        "try { if ($t1.ContainsKey($p.Id)) { $c = ($p.TotalProcessorTime.TotalMilliseconds - $t1[$p.Id]) / ($ms * $ncpu) * 100.0 } } catch { }; " +
+        "if ($c -lt 0) { $c = 0.0 }; [pscustomobject]@{ P = $p; C = $c } }; " +
+        "$rows | Sort-Object @{ Expression = 'C'; Descending = $true }, @{ Expression = { $_.P.WorkingSet64 }; Descending = $true } | Select-Object -First 300 | ForEach-Object { " +
+        "$p = $_.P; $u = '-'; if ($p.PSObject.Properties['UserName'] -and $p.UserName) { $u = $p.UserName.Split('\\')[-1] }; " +
+        "$memPct = ($p.WorkingSet64 / $totRamBytes) * 100.0; " +
+        "Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0}|{1}|{2:0.0}|{3:0.0}|{4}', $p.Id, $u, $_.C, $memPct, $p.ProcessName)) " +
+        "}";
+
+    /// <summary>
+    /// Lệnh gửi qua SSH. Dùng <c>-EncodedCommand</c> (Base64 UTF-16LE): shell mặc định của OpenSSH trên Windows
+    /// là PowerShell nên <c>-Command "..."</c> bị shell ngoài thay hết biến <c>$os</c>, <c>$cpu</c>… bằng rỗng
+    /// → script lỗi cú pháp → dashboard Windows trống.
+    /// </summary>
+    public static readonly string WindowsHealthProbeCommand = EncodePowerShell(WindowsHealthProbeScript);
+
+    internal static string EncodePowerShell(string script) =>
+        "powershell.exe -NoProfile -NonInteractive -EncodedCommand " +
+        Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+
+    /// <summary>Lệnh xem chi tiết 1 tiến trình theo PID trên máy đích (Linux: ps + /proc + systemd; Windows: CIM).</summary>
+    public static string BuildProcessDetailCommand(int pid, RemoteOsType osType)
+    {
+        if (osType == RemoteOsType.Windows)
+        {
+            return EncodePowerShell(
+                "$ProgressPreference = 'SilentlyContinue'; " +
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
+                $"$p = Get-CimInstance Win32_Process -Filter 'ProcessId={pid}' -ErrorAction SilentlyContinue; " +
+                "if ($null -eq $p) { Write-Output 'Tiến trình không còn tồn tại.'; exit 0 }; " +
+                $"$gp = Get-Process -Id {pid} -ErrorAction SilentlyContinue; " +
+                "$owner = ''; try { $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner -ErrorAction Stop; " +
+                "if ($o.User) { $owner = ($o.Domain + '\\' + $o.User) } } catch { }; " +
+                "Write-Output ('Tên          : ' + $p.Name); " +
+                "Write-Output ('PID          : ' + $p.ProcessId); " +
+                "Write-Output ('PID cha      : ' + $p.ParentProcessId); " +
+                "Write-Output ('Người dùng   : ' + $owner); " +
+                "Write-Output ('Bắt đầu lúc  : ' + $p.CreationDate); " +
+                "Write-Output ('RAM (MB)     : ' + [math]::Round($p.WorkingSetSize / 1MB, 1)); " +
+                "if ($null -ne $gp) { " +
+                "Write-Output ('CPU (giây)   : ' + [math]::Round([double]$gp.CPU, 1)); " +
+                "Write-Output ('Số luồng     : ' + $gp.Threads.Count); " +
+                "Write-Output ('Số handle    : ' + $gp.HandleCount); " +
+                "Write-Output ('Cửa sổ       : ' + $gp.MainWindowTitle) }; " +
+                "Write-Output ''; Write-Output '--- File chạy ---'; Write-Output $p.ExecutablePath; " +
+                "Write-Output ''; Write-Output '--- Lệnh đầy đủ ---'; Write-Output $p.CommandLine; " +
+                "Write-Output ''; Write-Output '--- Windows Service chạy trong tiến trình này ---'; " +
+                $"$svcs = @(Get-CimInstance Win32_Service -Filter 'ProcessId={pid}' -ErrorAction SilentlyContinue); " +
+                "if ($svcs.Count -eq 0) { Write-Output '(không có)' } else { " +
+                "$svcs | ForEach-Object { Write-Output ('  ' + $_.Name + ' (' + $_.DisplayName + ') - ' + $_.State + ', ' + $_.StartMode) } }");
+        }
+
+        return
+            $"LC_ALL=C ps -p {pid} -o pid,ppid,user,stat,pcpu,pmem,rss,nlwp,etime,lstart 2>&1; " +
+            $"echo; echo '--- File chay ---'; readlink /proc/{pid}/exe 2>/dev/null || echo '(khong doc duoc - can quyen)'; " +
+            $"echo; echo '--- Thu muc lam viec ---'; readlink /proc/{pid}/cwd 2>/dev/null || echo '(khong doc duoc - can quyen)'; " +
+            $"echo; echo '--- Lenh day du ---'; tr '\\0' ' ' < /proc/{pid}/cmdline 2>/dev/null; echo; " +
+            $"echo; echo '--- Service systemd ---'; " +
+            $"(LC_ALL=C systemctl status {pid} --no-pager -n 0 2>/dev/null || " +
+            $"XDG_RUNTIME_DIR=/run/user/$(id -u) LC_ALL=C systemctl --user status {pid} --no-pager -n 0 2>/dev/null || " +
+            "echo '(khong thuoc service nao)') | head -n 12";
+    }
 
     /// <summary>
     /// Phân tích đầu ra theo section (<c>===UPTIME===</c>, <c>===CPU===</c>, <c>===MEM===</c>,
@@ -356,12 +421,13 @@ exit 0
 
         var titleTxt = this.FindControl<TextBlock>("PART_TitleText");
         if (titleTxt != null)
-            titleTxt.Text = $"Dashboard Giám Sát - {profile.DisplayName}";
+            titleTxt.Text = $"Giám sát - {profile.DisplayName}";
 
         var processList = this.FindControl<DataGrid>("PART_ProcessList");
         if (processList != null)
         {
             processList.ItemsSource = Processes;
+            processList.Sorting += OnProcessListSorting;
         }
         if (this.FindControl<DataGrid>("PART_AcceleratorList") is { } accelList)
             accelList.ItemsSource = Accelerators;
@@ -384,6 +450,10 @@ exit 0
         if (this.FindControl<KzButton>("PART_BtnKillTask") is { } btnKill) btnKill.Click += async (_, _) => await EndSelectedProcessAsync(force: true);
         if (this.FindControl<MenuItem>("PART_MenuEndTask") is { } miEnd) miEnd.Click += async (_, _) => await EndSelectedProcessAsync(force: false);
         if (this.FindControl<MenuItem>("PART_MenuKillTask") is { } miKill) miKill.Click += async (_, _) => await EndSelectedProcessAsync(force: true);
+        if (this.FindControl<KzButton>("PART_BtnProcDetail") is { } btnDetail) btnDetail.Click += async (_, _) => await ShowSelectedProcessDetailAsync();
+        if (this.FindControl<MenuItem>("PART_MenuProcDetail") is { } miDetail) miDetail.Click += async (_, _) => await ShowSelectedProcessDetailAsync();
+        if (processList != null) processList.DoubleTapped += async (_, _) => await ShowSelectedProcessDetailAsync();
+        if (this.FindControl<TextBox>("PART_ProcFilter") is { } procFilter) procFilter.TextChanged += (_, _) => ApplyProcessFilter();
         UpdateEndTaskButtons();
 
         this.Opened += OnWindowOpened;
@@ -443,7 +513,7 @@ exit 0
         string username = !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek";
         string password = _profile.SshPassword ?? "";
 
-        var newClient = new SshClient(host, port, username, password);
+        var newClient = SshClientFactory.CreateSsh(host, port, username, password);
         newClient.Connect();
         _sshClient = newClient;
         _detectedOs = RemoteOsDetector.DetectRemoteOs(newClient);
@@ -483,14 +553,23 @@ exit 0
 
                 if (osType == RemoteOsType.Windows)
                 {
-                    using var winCmd = ssh.CreateCommand(WindowsHealthProbeCommand);
-                    winCmd.CommandTimeout = TimeSpan.FromSeconds(10);
-                    string winOut = winCmd.Execute() ?? string.Empty;
-                    var parsedWin = ParseHealthOutput(winOut, MaxProcessRows);
+                    var (winOut, winErr, winExit) = SshClientFactory.ExecuteWindowsPowerShell(
+                        ssh, WindowsHealthProbeScript, "health", TimeSpan.FromSeconds(20), cacheOnRemote: true);
+                    var parsedWin = ParseHealthOutput(winOut, MaxParsedProcesses);
+
+                    // Không có số liệu nào → script lỗi trên máy đích: báo lỗi thật thay vì "Cập nhật lần cuối" với ô trống.
+                    if (parsedWin.Uptime is null && parsedWin.CpuPercent is null && parsedWin.RamTotalMb is null
+                        && parsedWin.Processes.Count == 0)
+                    {
+                        string why = SshClientFactory.SummarizeError(winErr) ?? $"script trả về rỗng (mã thoát {winExit})";
+                        SetStatus($"Không lấy được số liệu từ máy đích lúc {DateTime.Now:HH:mm:ss}: {why}");
+                        return;
+                    }
 
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (_isClosed) return;
+                        ApplyWindowsProcessActions();
                         ApplyParsedHealthResult(parsedWin);
                         UpdateAccelerators("");
                         string uptimeSuffix = !string.IsNullOrWhiteSpace(parsedWin.Uptime) ? $" (Uptime: {parsedWin.Uptime})" : "";
@@ -585,18 +664,8 @@ exit 0
             }
         }
 
-        var grid = this.FindControl<DataGrid>("PART_ProcessList");
-        string? selectedPid = (grid?.SelectedItem as ProcessItem)?.Pid;
-
-        Processes.Clear();
-        foreach (var p in result.Processes)
-        {
-            Processes.Add(p);
-        }
-
-        if (grid != null && selectedPid != null)
-            grid.SelectedItem = Processes.FirstOrDefault(x => x.Pid == selectedPid);
-        UpdateEndTaskButtons();
+        _allProcesses = result.Processes.ToList();
+        ApplyProcessFilter();
     }
 
     private static string WithUnit(string v, string unit)
@@ -672,7 +741,7 @@ exit 0
         }
 
         // 3. Parse Top (CPU & Processes) using TopParser (hỗ trợ locale vi_VN dấu phẩy và steady-state mẫu 2)
-        var parsedTop = TopParser.Parse(topStr, MaxProcessRows);
+        var parsedTop = TopParser.Parse(topStr, MaxParsedProcesses);
         if (parsedTop.TotalCpuPercent.HasValue)
         {
             if (this.FindControl<TextBlock>("PART_CpuText") is { } cpuTxt)
@@ -681,31 +750,253 @@ exit 0
                 cpuBar.Value = parsedTop.TotalCpuPercent.Value;
         }
 
-        // Giữ dòng đang chọn (theo PID) qua mỗi lần làm mới 5s — nếu không, chọn để End task sẽ bị mất.
+        _allProcesses = parsedTop.Processes.Select(p => new ProcessItem
+        {
+            Pid = p.Pid,
+            User = p.User,
+            Cpu = p.Cpu,
+            Mem = p.Mem,
+            Command = p.Command
+        }).ToList();
+        ApplyProcessFilter();
+    }
+
+    // ── Lọc + chi tiết tiến trình ────────────────────────────────
+
+    /// <summary>Toàn bộ tiến trình lấy về ở lần làm mới gần nhất (đã sắp theo mức dùng); bảng chỉ hiện phần đã lọc.</summary>
+    private List<ProcessItem> _allProcesses = new();
+    private const int MaxParsedProcesses = 500;
+    private const int MaxFilteredRows = 100;
+
+    public enum ProcessSortColumn { None, Pid, User, Cpu, Mem, Command }
+    public enum ProcessSortDirection { None, Ascending, Descending }
+
+    private ProcessSortColumn _sortColumn = ProcessSortColumn.None;
+    private ProcessSortDirection _sortDirection = ProcessSortDirection.None;
+
+    private static readonly Dictionary<string, (ProcessSortColumn Col, string BaseHeader)> SortColumnMap =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Pid"] = (ProcessSortColumn.Pid, "PID"),
+            ["User"] = (ProcessSortColumn.User, "Người dùng"),
+            ["Cpu"] = (ProcessSortColumn.Cpu, "CPU %"),
+            ["Mem"] = (ProcessSortColumn.Mem, "RAM %"),
+            ["Command"] = (ProcessSortColumn.Command, "Lệnh"),
+        };
+
+    public static (ProcessSortColumn Column, ProcessSortDirection Direction) NextSortState(
+        ProcessSortColumn currentColumn, ProcessSortDirection currentDirection, ProcessSortColumn clickedColumn)
+    {
+        if (clickedColumn == ProcessSortColumn.None)
+            return (ProcessSortColumn.None, ProcessSortDirection.None);
+
+        if (currentColumn != clickedColumn)
+            return (clickedColumn, ProcessSortDirection.Ascending);
+
+        return currentDirection switch
+        {
+            ProcessSortDirection.None => (clickedColumn, ProcessSortDirection.Ascending),
+            ProcessSortDirection.Ascending => (clickedColumn, ProcessSortDirection.Descending),
+            _ => (ProcessSortColumn.None, ProcessSortDirection.None),
+        };
+    }
+
+    public static IEnumerable<ProcessItem> SortProcesses(
+        IEnumerable<ProcessItem> items, ProcessSortColumn column, ProcessSortDirection direction)
+    {
+        if (column == ProcessSortColumn.None || direction == ProcessSortDirection.None)
+            return items;
+
+        bool asc = direction == ProcessSortDirection.Ascending;
+
+        return column switch
+        {
+            ProcessSortColumn.Pid => asc
+                ? items.OrderBy(p => ParseLongSafe(p.Pid))
+                : items.OrderByDescending(p => ParseLongSafe(p.Pid)),
+            ProcessSortColumn.Cpu => asc
+                ? items.OrderBy(p => ParseDoubleSafe(p.Cpu))
+                : items.OrderByDescending(p => ParseDoubleSafe(p.Cpu)),
+            ProcessSortColumn.Mem => asc
+                ? items.OrderBy(p => ParseDoubleSafe(p.Mem))
+                : items.OrderByDescending(p => ParseDoubleSafe(p.Mem)),
+            ProcessSortColumn.User => asc
+                ? items.OrderBy(p => p.User, StringComparer.OrdinalIgnoreCase)
+                : items.OrderByDescending(p => p.User, StringComparer.OrdinalIgnoreCase),
+            ProcessSortColumn.Command => asc
+                ? items.OrderBy(p => p.Command, StringComparer.OrdinalIgnoreCase)
+                : items.OrderByDescending(p => p.Command, StringComparer.OrdinalIgnoreCase),
+            _ => items
+        };
+    }
+
+    private static long ParseLongSafe(string? s)
+        => long.TryParse(s?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : 0L;
+
+    private static double ParseDoubleSafe(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return 0.0;
+        string norm = s.Trim().Replace(',', '.');
+        return double.TryParse(norm, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0.0;
+    }
+
+    private void OnProcessListSorting(object? sender, DataGridColumnEventArgs e)
+    {
+        e.Handled = true;
+        string? key = e.Column.SortMemberPath;
+        if (string.IsNullOrEmpty(key) || !SortColumnMap.TryGetValue(key, out var mapped))
+            return;
+
+        (_sortColumn, _sortDirection) = NextSortState(_sortColumn, _sortDirection, mapped.Col);
+        UpdateSortHeaders();
+        ApplyProcessFilter();
+    }
+
+    private void UpdateSortHeaders()
+    {
+        var grid = this.FindControl<DataGrid>("PART_ProcessList");
+        if (grid is null) return;
+
+        foreach (var col in grid.Columns)
+        {
+            if (col.SortMemberPath is { } key && SortColumnMap.TryGetValue(key, out var mapped))
+            {
+                string suffix = (_sortColumn == mapped.Col)
+                    ? _sortDirection switch
+                    {
+                        ProcessSortDirection.Ascending => " ▲",
+                        ProcessSortDirection.Descending => " ▼",
+                        _ => ""
+                    }
+                    : "";
+                col.Header = mapped.BaseHeader + suffix;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Đổ <see cref="_allProcesses"/> vào bảng theo ô lọc (tên lệnh / người dùng / PID) và chế độ sort hiện tại.
+    /// Không lọc → 15 dòng đầu như cũ.
+    /// Giữ dòng đang chọn (theo PID) qua mỗi lần làm mới 5s — nếu không, chọn để End task sẽ bị mất.
+    /// </summary>
+    private void ApplyProcessFilter()
+    {
         var grid = this.FindControl<DataGrid>("PART_ProcessList");
         string? selectedPid = (grid?.SelectedItem as ProcessItem)?.Pid;
+        string filter = (this.FindControl<TextBox>("PART_ProcFilter")?.Text ?? "").Trim();
+
+        IEnumerable<ProcessItem> rows = _allProcesses;
+        if (filter.Length > 0)
+        {
+            rows = rows.Where(p =>
+                p.Command.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || p.User.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || p.Pid == filter);
+        }
+
+        rows = SortProcesses(rows, _sortColumn, _sortDirection);
+        var shown = rows.Take(filter.Length > 0 ? MaxFilteredRows : MaxProcessRows).ToList();
 
         Processes.Clear();
-        foreach (var p in parsedTop.Processes)
-        {
-            Processes.Add(new ProcessItem
-            {
-                Pid = p.Pid,
-                User = p.User,
-                Cpu = p.Cpu,
-                Mem = p.Mem,
-                Command = p.Command
-            });
-        }
+        foreach (var p in shown) Processes.Add(p);
 
         if (grid != null && selectedPid != null)
             grid.SelectedItem = Processes.FirstOrDefault(x => x.Pid == selectedPid);
         UpdateEndTaskButtons();
     }
 
+    private async Task ShowSelectedProcessDetailAsync()
+    {
+        if (_isClosed) return;
+        if (this.FindControl<DataGrid>("PART_ProcessList")?.SelectedItem is not ProcessItem p) return;
+        if (!int.TryParse(p.Pid, out int pid) || pid < 0)
+        {
+            SetStatus($"PID không hợp lệ: {p.Pid}");
+            return;
+        }
+
+        SetStatus($"Đang lấy chi tiết PID {pid} ({p.Command})...");
+        string detail;
+        try
+        {
+            detail = await Task.Run(() => ReadRemoteProcessDetail(pid));
+            SetStatus($"Đã lấy chi tiết PID {pid}.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Không lấy được chi tiết PID {pid}: {ex.Message}");
+            return;
+        }
+        if (_isClosed) return;
+
+        var dlg = new Window
+        {
+            Title = $"Chi tiết tiến trình — {p.Command} (PID {pid})",
+            Width = 760,
+            Height = 480,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var close = new Button { Content = "Đóng", Padding = new Avalonia.Thickness(16, 6), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        close.Click += (_, _) => dlg.Close();
+        var text = new TextBox
+        {
+            Text = string.IsNullOrWhiteSpace(detail) ? "(máy đích không trả về dữ liệu)" : detail,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            FontFamily = new Avalonia.Media.FontFamily("Consolas, DejaVu Sans Mono, Liberation Mono, monospace"),
+            FontSize = 13,
+        };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Avalonia.Thickness(16), RowSpacing = 12 };
+        Grid.SetRow(text, 0);
+        Grid.SetRow(close, 1);
+        layout.Children.Add(text);
+        layout.Children.Add(close);
+        dlg.Content = layout;
+        await dlg.ShowDialog(this);
+    }
+
+    /// <summary>Kết nối SSH riêng (không dùng chung với vòng làm mới 5s) để đọc chi tiết 1 tiến trình.</summary>
+    private string ReadRemoteProcessDetail(int pid)
+    {
+        string host = _profile.Host;
+        int port = _profile.SshPort > 0 ? _profile.SshPort : 22;
+        string username = !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek";
+        string password = _profile.SshPassword ?? "";
+
+        using var ssh = SshClientFactory.CreateSsh(host, port, username, password);
+        ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(5);
+        ssh.Connect();
+        try
+        {
+            var osType = _detectedOs ?? RemoteOsDetector.DetectRemoteOs(ssh);
+            using var cmd = ssh.CreateCommand(BuildProcessDetailCommand(pid, osType), Encoding.UTF8);
+            cmd.CommandTimeout = TimeSpan.FromSeconds(20);
+            string output = cmd.Execute() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(output)) output = cmd.Error ?? string.Empty;
+            return output.Trim();
+        }
+        finally
+        {
+            try { ssh.Disconnect(); } catch { }
+        }
+    }
+
     // ── End task ────────────────────────────────────────────────────────────
 
     private const int MaxProcessRows = 15;
+
+    /// <summary>
+    /// Windows qua SSH không có kiểu "đóng an toàn" (kill -TERM): cả hai nút đều chạy Stop-Process -Force —
+    /// nên chỉ giữ một nút và mô tả đúng việc nó làm.
+    /// </summary>
+    private void ApplyWindowsProcessActions()
+    {
+        if (this.FindControl<KzButton>("PART_BtnKillTask") is { } btnKill) btnKill.IsVisible = false;
+        if (this.FindControl<MenuItem>("PART_MenuKillTask") is { } miKill) miKill.IsVisible = false;
+        if (this.FindControl<KzButton>("PART_BtnEndTask") is { } btnEnd)
+            ToolTip.SetTip(btnEnd, "Dừng ngay tiến trình đang chọn (Stop-Process -Force) — tiến trình không kịp lưu dữ liệu");
+    }
 
     private void UpdateEndTaskButtons()
     {
@@ -714,6 +1005,8 @@ exit 0
         if (this.FindControl<KzButton>("PART_BtnKillTask") is { } b2) b2.IsEnabled = hasSel;
         if (this.FindControl<MenuItem>("PART_MenuEndTask") is { } m1) m1.IsEnabled = hasSel;
         if (this.FindControl<MenuItem>("PART_MenuKillTask") is { } m2) m2.IsEnabled = hasSel;
+        if (this.FindControl<KzButton>("PART_BtnProcDetail") is { } b3) b3.IsEnabled = hasSel;
+        if (this.FindControl<MenuItem>("PART_MenuProcDetail") is { } m3) m3.IsEnabled = hasSel;
     }
 
     /// <summary>
@@ -751,6 +1044,8 @@ exit 0
         string text = $"{action} tiến trình \"{p.Command}\" (PID {p.Pid}, người dùng {p.User}) trên máy đích?";
         if (force)
             text += "\n\nBuộc dừng không cho tiến trình lưu dữ liệu — chỉ dùng khi nó bị treo.";
+        else if (_detectedOs == RemoteOsType.Windows)
+            text += "\n\nTrên Windows tiến trình bị dừng ngay (Stop-Process -Force), không kịp lưu dữ liệu.";
         if (p.User == "root")
             text += "\n\nĐây là tiến trình hệ thống (root) — dừng có thể làm máy đích hoạt động sai.";
         if (p.Command.Contains("IPGS.Remote", StringComparison.OrdinalIgnoreCase)
@@ -799,7 +1094,7 @@ exit 0
         string username = !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek";
         string password = _profile.SshPassword ?? "";
 
-        using var ssh = new SshClient(host, port, username, password);
+        using var ssh = SshClientFactory.CreateSsh(host, port, username, password);
         ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(5);
         ssh.Connect();
         try

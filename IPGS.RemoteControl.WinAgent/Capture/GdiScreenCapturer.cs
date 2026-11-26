@@ -1,4 +1,5 @@
 using IPGS.RemoteControl.WinAgent.Native;
+using IPGS.RemoteControl.WinAgent.Platform;
 using IPGS.RemoteControl.ZcuAgent;
 using Microsoft.Extensions.Logging;
 using static IPGS.RemoteControl.WinAgent.Native.NativeMethods;
@@ -85,6 +86,12 @@ internal sealed class GdiScreenCapturer : IScreenCapturer
                     _width, _height, _left, _top, w, h, l, t);
                 BuildSurface();
             }
+        }
+
+        if (InputDesktopSwitcher.SyncThreadToInputDesktop(out bool desktopChanged) && desktopChanged)
+        {
+            _consecutiveFailures = 0;
+            ReacquireScreenDc();
         }
 
         if (!BitBlt(_memDc, 0, 0, _width, _height, _screenDc, _left, _top, SRCCOPY | CAPTUREBLT))

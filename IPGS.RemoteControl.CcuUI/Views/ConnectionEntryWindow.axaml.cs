@@ -19,6 +19,11 @@ public partial class ConnectionEntryWindow : Window
     private CancellationTokenSource? _probeCts;
     private readonly DispatcherTimer _searchDebounceTimer;
 
+    // Tự làm mới cột TÀI NGUYÊN (+ chấm SSH/Remote) theo chu kỳ, không cần thao tác gì trên danh sách.
+    private static readonly TimeSpan ResourceRefreshInterval = TimeSpan.FromSeconds(30);
+    private readonly DispatcherTimer _resourceRefreshTimer;
+    private bool _periodicProbeRunning;
+
     public ConnectionEntryWindow()
     {
         InitializeComponent();
@@ -32,9 +37,14 @@ public partial class ConnectionEntryWindow : Window
             RefreshList();
         };
 
+        _resourceRefreshTimer = new DispatcherTimer { Interval = ResourceRefreshInterval };
+        _resourceRefreshTimer.Tick += async (_, _) => await RefreshResourcesPeriodicallyAsync();
+        _resourceRefreshTimer.Start();
+
         Closed += (_, _) =>
         {
             _searchDebounceTimer.Stop();
+            _resourceRefreshTimer.Stop();
             try { _probeCts?.Cancel(); } catch { }
         };
 
@@ -135,14 +145,38 @@ public partial class ConnectionEntryWindow : Window
         _ = CheckAllStatusesAsync(resultList, _probeCts.Token);
     }
 
-    private async Task CheckAllStatusesAsync(List<ComputerProfile> profiles, CancellationToken ct)
+    /// <summary>
+    /// Làm mới định kỳ: dò lại đúng danh sách đang hiển thị, KHÔNG đưa máy về trạng thái "đang kiểm tra"
+    /// (tránh nút Kết nối / chấm trạng thái nhấp nháy mỗi 30 giây). Lượt trước chưa xong thì bỏ qua lượt này.
+    /// Danh sách được làm mới giữa chừng (tìm kiếm, đổi tab…) thì token bị huỷ → kết quả cũ bị bỏ.
+    /// </summary>
+    private async Task RefreshResourcesPeriodicallyAsync()
+    {
+        if (_periodicProbeRunning || _probeCts is not { IsCancellationRequested: false } cts) return;
+        if (this.FindControl<ListBox>("PART_ComputerListBox")?.ItemsSource is not List<ComputerProfile> { Count: > 0 } shown) return;
+
+        _periodicProbeRunning = true;
+        try
+        {
+            await CheckAllStatusesAsync(shown, cts.Token, markChecking: false);
+        }
+        finally
+        {
+            _periodicProbeRunning = false;
+        }
+    }
+
+    private async Task CheckAllStatusesAsync(List<ComputerProfile> profiles, CancellationToken ct, bool markChecking = true)
     {
         // L7: fire-and-forget PHẢI có try/catch — tránh unobserved task exception
         try
         {
-            foreach (var profile in profiles)
+            if (markChecking)
             {
-                profile.MarkChecking();
+                foreach (var profile in profiles)
+                {
+                    profile.MarkChecking();
+                }
             }
 
             var tasks = profiles.Select(async profile =>
@@ -200,6 +234,10 @@ public partial class ConnectionEntryWindow : Window
                 SshUsername = profile.SshUsername,
                 SshPassword = profile.SshPassword,
                 MacAddress = profile.MacAddress,
+                // Save() ghi đè mọi field này lên hồ sơ gốc — thiếu là mất lịch sử của cửa sổ Cài/gỡ app.
+                LastAppInstallerPath = profile.LastAppInstallerPath,
+                LastUninstallPackage = profile.LastUninstallPackage,
+                LastLaunchPackage = profile.LastLaunchPackage,
                 LastConnectedAt = profile.LastConnectedAt,
                 CreatedAt = profile.CreatedAt
             });
@@ -223,6 +261,16 @@ public partial class ConnectionEntryWindow : Window
         {
             RefreshList();
         }
+    }
+
+    public async void OnItemNetworkConfigClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { Tag: ComputerProfile profile }) return;
+
+        var dlg = new NetworkConfigWindow(profile);
+        dlg.ProfileUpdated += RefreshList; // địa chỉ có thể được lưu sau khi cửa sổ cấu hình mạng đã đóng
+        await dlg.ShowDialog(this);
+        RefreshList(); // Host có thể đã đổi sau khi cấu hình IP.
     }
 
     public void OnItemKioskDeployClick(object? sender, RoutedEventArgs e)
@@ -255,11 +303,16 @@ public partial class ConnectionEntryWindow : Window
         dlg.Show();
     }
 
+    // Máy đang mở cửa sổ Giám sát — chặn mở cửa sổ thứ 2 cho cùng máy (VD bấm đúp nút) làm 2 luồng cùng lấy số liệu.
+    private readonly HashSet<string> _openHealthMonitors = new();
+
     private void OnItemHealthMonitorClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ComputerProfile profile })
         {
+            if (!_openHealthMonitors.Add(profile.Id)) return;
             var win = new HealthMonitorWindow(profile);
+            win.Closed += (_, _) => _openHealthMonitors.Remove(profile.Id);
             win.ShowDialog(this);
         }
     }
@@ -272,10 +325,17 @@ public partial class ConnectionEntryWindow : Window
         dlg.Show();
     }
 
-    public void OnItemDeleteClick(object? sender, RoutedEventArgs e)
+    public async void OnItemDeleteClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { Tag: ComputerProfile profile })
         {
+            bool ok = await ConfirmDialog.ShowAsync(this, "Xóa máy",
+                $"Xóa \"{profile.DisplayName}\" ({profile.Host}) khỏi danh sách?\n\n" +
+                "Token, thông tin SSH và cấu hình cài đặt đã lưu của máy này sẽ mất. " +
+                "Remote Agent trên máy đích KHÔNG bị gỡ.",
+                "Xóa máy");
+            if (!ok) return;
+
             _store.Delete(profile.Id);
             RefreshList();
         }
@@ -308,12 +368,8 @@ public partial class ConnectionEntryWindow : Window
 
         int port = int.TryParse(portS, out int p) ? p : 17600;
 
-        if (save)
-        {
-            _store.RecordConnection(host, port, token);
-        }
-
-        StartRemoteControl(host, port, token, null, null);
+        // Bỏ tick "Lưu vào danh sách" → chỉ kết nối, không tạo/cập nhật hồ sơ máy.
+        StartRemoteControl(host, port, token, null, null, recordConnection: save);
     }
 
     private void OnScanNetworkClick(object? sender, RoutedEventArgs e)
@@ -363,12 +419,12 @@ public partial class ConnectionEntryWindow : Window
                 Password = profile.SshPassword ?? ""
             });
             title = status == "active" ? "Thành công" : "Cảnh báo";
-            text = $"Đã restart Remote Agent trên {profile.DisplayName}.\nTrạng thái service: {status}";
+            text = $"Đã khởi động lại Remote Agent trên {profile.DisplayName}.\nTrạng thái service: {status}";
         }
         catch (Exception ex)
         {
-            title = "Lỗi restart";
-            text = $"Không restart được Remote Agent trên {profile.DisplayName}:\n{ex.Message}";
+            title = "Lỗi khởi động lại";
+            text = $"Không khởi động lại được Remote Agent trên {profile.DisplayName}:\n{ex.Message}";
         }
         finally
         {
@@ -393,21 +449,44 @@ public partial class ConnectionEntryWindow : Window
         }
     }
 
-    private void OnMultiRemoteClick(object? sender, RoutedEventArgs e)
+    /// <summary>
+    /// Lọc danh sách máy được người dùng tick chọn để mở Multi-Remote (tuyệt đối không fallback sang AgentReachable).
+    /// </summary>
+    internal static List<ComputerProfile> SelectMultiRemoteTargets(IEnumerable<ComputerProfile>? shownProfiles)
     {
-        var allProfiles = _store.GetAll().ToList();
-        var multiWin = new MultiRemoteWindow();
-        if (allProfiles.Count > 0)
+        if (shownProfiles is null)
+            return new List<ComputerProfile>();
+
+        return shownProfiles.Where(p => p.IsSelected).ToList();
+    }
+
+    private async void OnMultiRemoteClick(object? sender, RoutedEventArgs e)
+    {
+        // Bắt buộc người dùng tick chọn ít nhất 1 máy trong danh sách; không tự động mở hàng loạt.
+        var shown = this.FindControl<ListBox>("PART_ComputerListBox")?.ItemsSource as IEnumerable<ComputerProfile>;
+        var targets = SelectMultiRemoteTargets(shown);
+        if (targets.Count == 0)
         {
-            multiWin.AddSessions(allProfiles);
+            await KzMessageBox.ShowAsync(
+                this,
+                "Chưa chọn thiết bị",
+                "Vui lòng tick chọn ít nhất 1 thiết bị trong danh sách để mở Remote nhiều máy.",
+                KzMessageBoxButtons.Ok,
+                KzMessageBoxKind.Warning);
+            return;
         }
+
+        var multiWin = new MultiRemoteWindow();
+        multiWin.AddSessions(targets);
         multiWin.Show();
     }
 
-    private void StartRemoteControl(string host, int port, string token, string? name, bool? isSshReachable)
+    private void StartRemoteControl(string host, int port, string token, string? name, bool? isSshReachable,
+        bool recordConnection = true)
     {
         // Ghi nhận lịch sử kết nối
-        _store.RecordConnection(host, port, token, name);
+        if (recordConnection)
+            _store.RecordConnection(host, port, token, name);
 
         // Hiển thị HD cài SSH nếu đã thăm dò và chắc chắn không kết nối được
         bool showSshHelp = isSshReachable == false;

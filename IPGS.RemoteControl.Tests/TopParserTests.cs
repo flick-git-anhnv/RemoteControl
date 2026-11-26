@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C08-DeviceMgmt")]
 public class TopParserTests
 {
     [Fact]

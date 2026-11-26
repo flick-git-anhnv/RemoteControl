@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C08-DeviceMgmt")]
 public class ZcuAgentDiscoveryServiceTests
 {
     [Fact]
@@ -64,5 +65,27 @@ public class ZcuAgentDiscoveryServiceTests
                 cancellationToken: cts.Token));
 
         Assert.Empty(foundList);
+    }
+
+    [Fact]
+    public async Task ProbeTlsFingerprintAsync_OnTlsAgent_ReturnsSha256Hex_AndNullWhenUnreachable()
+    {
+        await using var agent = await LoopbackAgentHost.StartAsync();
+
+        string? fp = await ZcuAgentDiscoveryService.ProbeTlsFingerprintAsync(
+            "127.0.0.1", agent.Port, attempts: 2, delayMs: 50, timeoutMs: 3000);
+        Assert.NotNull(fp);
+        Assert.Equal(64, fp!.Length);
+        Assert.Matches("^[0-9A-Fa-f]{64}$", fp);
+
+        // Cổng không có server TLS -> trả null
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int closedPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        string? missing = await ZcuAgentDiscoveryService.ProbeTlsFingerprintAsync(
+            "127.0.0.1", closedPort, attempts: 1, delayMs: 10, timeoutMs: 500);
+        Assert.Null(missing);
     }
 }

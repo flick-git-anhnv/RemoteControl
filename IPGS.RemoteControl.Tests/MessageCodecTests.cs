@@ -5,6 +5,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C01-Protocol")]
 public class MessageCodecTests
 {
     [Fact]

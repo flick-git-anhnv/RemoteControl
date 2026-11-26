@@ -3,8 +3,9 @@
         xmlns:kz="clr-namespace:KztekComponentAvalonia.Controls;assembly=KztekComponentAvalonia"
         xmlns:views="clr-namespace:IPGS.RemoteControl.CcuUI.Views"
         x:Class="IPGS.RemoteControl.CcuUI.Views.BulkActionWindow"
-        Title="Mass Deploy &amp; Thực thi hàng loạt"
+        Title="Thao tác hàng loạt"
         Width="950" Height="740"
+        MinWidth="640" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource kz.brush.surface.app}">
 
@@ -12,7 +13,7 @@
     
     <!-- HEADER & INPUT -->
     <StackPanel Grid.Row="0" Spacing="16" Margin="0,0,0,16">
-      <TextBlock Text="Thực thi hàng loạt (Mass Deploy)" FontSize="22" FontWeight="Bold" Foreground="#1E293B"/>
+      <TextBlock Text="Thao tác hàng loạt" FontSize="22" FontWeight="Bold" Foreground="#1E293B"/>
       
       <Border Background="White" CornerRadius="8" Padding="16" BorderBrush="{DynamicResource kz.brush.border}" BorderThickness="1">
         <StackPanel Spacing="12">
@@ -27,19 +28,20 @@
             
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
               <kz:KzButton x:Name="PART_BtnRunCommand" Content="Chạy lệnh" Classes="kz-primary" Click="OnRunCommandClick" />
-              <kz:KzButton x:Name="PART_BtnUploadFile" Content="Upload File" Classes="kz-success" Click="OnUploadFileClick" />
+              <kz:KzButton x:Name="PART_BtnUploadFile" Content="Tải file lên" Classes="kz-success" Click="OnUploadFileClick" />
             </StackPanel>
           </Grid>
 
-          <TextBox x:Name="PART_RemoteDir" PlaceholderText="Thư mục đích khi Upload (bỏ trống = thư mục home của từng máy, VD /home/user)" />
+          <TextBox x:Name="PART_RemoteDir" PlaceholderText="Thư mục đích khi tải file lên (bỏ trống = thư mục home của từng máy, VD /home/user)" />
 
-          <StackPanel Orientation="Horizontal" Spacing="8">
+          <!-- WrapPanel: cửa sổ hẹp thì các nút tự xuống dòng thay vì bị cắt mất ở mép phải. -->
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
             <kz:KzButton x:Name="PART_BtnInstallApp" Content="Cài App (.deb/.sh/.run/.msi/.exe)" Click="OnInstallAppClick" />
             <kz:KzButton x:Name="PART_BtnInstallAgent" Content="Cài / Cập nhật Remote Agent" Click="OnInstallAgentClick" />
-            <kz:KzButton x:Name="PART_BtnRestartAgent" Content="Restart Remote Agent" Click="OnRestartAgentClick" />
+            <kz:KzButton x:Name="PART_BtnRestartAgent" Content="Khởi động lại Remote Agent" Click="OnRestartAgentClick" />
             <kz:KzButton x:Name="PART_BtnUpdateApp" Content="Update App (thư mục DLL) / Khôi phục" Classes="kz-primary" Click="OnUpdateAppClick" />
             <kz:KzButton x:Name="PART_BtnMountFolder" Content="Mount thư mục share..." Click="OnMountFolderClick" />
-          </StackPanel>
+          </WrapPanel>
           
           <!-- PROGRESS -->
           <StackPanel x:Name="PART_ProgressPanel" Spacing="4" IsVisible="False">

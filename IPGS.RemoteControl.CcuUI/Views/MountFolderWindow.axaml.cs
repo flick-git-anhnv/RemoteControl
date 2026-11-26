@@ -44,8 +44,8 @@ public partial class MountFolderWindow : Window
         {
             PART_ShareLabel.Text = "Đường dẫn export:";
             PART_SharePath.PlaceholderText = "/srv/share";
-            PART_Hint.Text = "NFS dành cho Ubuntu ↔ Ubuntu: không cần user/mật khẩu, phân quyền theo dải IP máy khách. " +
-                             "Nếu máy chủ chưa cài NFS, dùng khung 'Thiết lập máy chủ NFS' bên dưới trước, rồi bấm 'Cài & Mount' cho các máy khách.";
+            PART_Hint.Text = "NFS dành cho Ubuntu ↔ Ubuntu: không cần user/mật khẩu, phân quyền theo dải IP máy đích. " +
+                             "Nếu máy chủ chưa cài NFS, dùng khung 'Thiết lập máy chủ NFS' bên dưới trước, rồi bấm 'Cài & Mount' cho các máy đích.";
         }
         else
         {

@@ -22,6 +22,7 @@ internal sealed class MouseInjector : IMouseInjector
     private int    _screen;
     private bool   _initialized;
     private bool   _disposed;
+    private readonly object _lock = new();
 
     public MouseInjector(ILogger<MouseInjector> logger, IOptions<AgentOptions>? options = null)
     {
@@ -53,10 +54,12 @@ internal sealed class MouseInjector : IMouseInjector
     public void Move(int x, int y)
     {
         if (!_initialized || _disposed) return;
-        XTest.XTestFakeMotionEvent(_display, -1, x, y, 0);
-        // Audit F-NEW-4: XFlush is sufficient to send buffered motion events.
-        // Removed XSync per-move round-trip which blocked reader loop and caused mouse lag.
-        X11.XFlush(_display);
+        lock (_lock)
+        {
+            if (!_initialized || _disposed) return;
+            XTest.XTestFakeMotionEvent(_display, -1, x, y, 0);
+            X11.XFlush(_display);
+        }
     }
 
     /// <summary>
@@ -66,10 +69,12 @@ internal sealed class MouseInjector : IMouseInjector
     public void Button(MouseButton button, bool isDown)
     {
         if (!_initialized || _disposed) return;
-        XTest.XTestFakeButtonEvent(_display, (uint)button, isDown, 0);
-        // GOTCHA: XFlush MUST be called after XTestFakeButtonEvent to dispatch buffered event immediately.
-        // Removed blocking XSync round-trip (same as Move) to eliminate click/scroll lag under load.
-        X11.XFlush(_display);
+        lock (_lock)
+        {
+            if (!_initialized || _disposed) return;
+            XTest.XTestFakeButtonEvent(_display, (uint)button, isDown, 0);
+            X11.XFlush(_display);
+        }
     }
 
     // ── IDisposable ───────────────────────────────────────────────────────

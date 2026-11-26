@@ -2,6 +2,7 @@ using IPGS.RemoteControl.WinAgent.Capture;
 using IPGS.RemoteControl.WinAgent.Input;
 using IPGS.RemoteControl.WinAgent.Native;
 using IPGS.RemoteControl.WinAgent.Platform;
+using IPGS.RemoteControl.WinAgent.Service;
 using IPGS.RemoteControl.ZcuAgent;
 using IPGS.RemoteControl.ZcuAgent.Auth;
 using IPGS.RemoteControl.ZcuAgent.Capture;
@@ -16,23 +17,32 @@ using Microsoft.Extensions.Logging;
 if (!NativeMethods.SetProcessDpiAwarenessContext(NativeMethods.DpiPerMonitorAwareV2))
     NativeMethods.SetProcessDPIAware();
 
-// Tuỳ chọn dòng lệnh (tự đọc, không đưa vào cấu hình Host): chạy ẩn bằng Task Scheduler.
+// Tuỳ chọn dòng lệnh (tự đọc, không đưa vào cấu hình Host):
+//   --service           chạy ở chế độ Windows Service Broker (LocalSystem, Session 0)
 //   --hide-console      ẩn cửa sổ console
 //   --log <đường dẫn>   ghi log ra file (cắt khi > 5 MB lúc khởi động)
+var isService = false;
 var hideConsole = false;
 string? logPath = null;
 for (var i = 0; i < args.Length; i++)
 {
-    if (string.Equals(args[i], "--hide-console", StringComparison.OrdinalIgnoreCase)) hideConsole = true;
+    if (string.Equals(args[i], "--service", StringComparison.OrdinalIgnoreCase)) isService = true;
+    else if (string.Equals(args[i], "--hide-console", StringComparison.OrdinalIgnoreCase)) hideConsole = true;
     else if (string.Equals(args[i], "--log", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) logPath = args[++i];
 }
 
-if (logPath is not null)
+var activeLogPath = isService && !string.IsNullOrWhiteSpace(logPath)
+    ? Path.Combine(Path.GetDirectoryName(logPath) ?? AppContext.BaseDirectory, "service.log")
+    : logPath;
+
+if (activeLogPath is not null)
 {
     try
     {
-        if (File.Exists(logPath) && new FileInfo(logPath).Length > 5L * 1024 * 1024) File.Delete(logPath);
-        var writer = new StreamWriter(new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+        var dir = Path.GetDirectoryName(activeLogPath);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+        if (File.Exists(activeLogPath) && new FileInfo(activeLogPath).Length > 5L * 1024 * 1024) File.Delete(activeLogPath);
+        var writer = new StreamWriter(new FileStream(activeLogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
         {
             AutoFlush = true,
         };
@@ -41,8 +51,29 @@ if (logPath is not null)
     }
     catch (Exception ex)
     {
-        Console.Error.WriteLine($"[WinAgent] Không mở được file log '{logPath}': {ex.Message}");
+        Console.Error.WriteLine($"[WinAgent] Không mở được file log '{activeLogPath}': {ex.Message}");
     }
+}
+
+if (isService)
+{
+    var serviceHost = Host.CreateDefaultBuilder()
+        .UseContentRoot(AppContext.BaseDirectory)
+        .UseWindowsService(o => o.ServiceName = "KztekWinAgent")
+        .ConfigureServices(services =>
+        {
+            services.AddHostedService(sp =>
+                new SessionWorkerBroker(sp.GetRequiredService<ILogger<SessionWorkerBroker>>(), logPath));
+        })
+        .ConfigureLogging(logging =>
+        {
+            logging.ClearProviders();
+            logging.AddSimpleConsole(o => o.ColorBehavior = Microsoft.Extensions.Logging.Console.LoggerColorBehavior.Disabled);
+        })
+        .Build();
+
+    await serviceHost.RunAsync();
+    return 0;
 }
 
 if (hideConsole)
@@ -66,12 +97,16 @@ var host = Host.CreateDefaultBuilder()
 
         services.AddSingleton<AuthManager>();
         services.AddSingleton<IScreenCapturer, GdiScreenCapturer>();
-        services.AddSingleton<IFrameEncoder, JpegEncoder>(); // Skia; libturbojpeg chưa dùng trên Windows
+        // Skia; libturbojpeg chưa dùng trên Windows. Bọc CopyingFrameEncoder: mỗi khung JPEG là mảng riêng để nhiều client không đụng vùng đệm tái sử dụng.
+        services.AddSingleton<IFrameEncoder>(sp =>
+            new CopyingFrameEncoder(ActivatorUtilities.CreateInstance<JpegEncoder>(sp)));
         services.AddSingleton<IMouseInjector, Win32MouseInjector>();
         services.AddSingleton<IKeyboardInjector, Win32KeyboardInjector>();
         services.AddSingleton<IClipboardService, Win32ClipboardService>();
         services.AddSingleton<IMonitorProvider, Win32MonitorProvider>();
         services.AddSingleton<IDesktopPlatformService, WindowsDesktopPlatformService>();
+        services.AddSingleton<ScreenCaptureBroadcaster>();
+        services.AddHostedService(sp => sp.GetRequiredService<ScreenCaptureBroadcaster>());
         services.AddSingleton<TcpServer>();
 
         services.AddHostedService<RemoteControlHostedService>();

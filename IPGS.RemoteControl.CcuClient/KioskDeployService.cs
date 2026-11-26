@@ -42,6 +42,15 @@ namespace IPGS.RemoteControl.CcuClient
         /// </summary>
         public bool IsLubuntu { get; set; } = false;
 
+        /// <summary>Máy đích là Windows (OpenSSH for Windows) → chạy kịch bản PowerShell.</summary>
+        public bool IsWindows { get; set; } = false;
+
+        /// <summary>Hệ điều hành mục tiêu cụ thể.</summary>
+        public KioskTargetOs TargetOs { get; set; } = KioskTargetOs.Unknown;
+
+        /// <summary>Chế độ Custom Shell (Winlogon\Shell = AppExec) thay vì Explorer.</summary>
+        public bool CustomShellKiosk { get; set; } = false;
+
         public string KioskUser { get; set; } = string.Empty;
         /// <summary>
         /// Lệnh autostart app kiosk. KHÔNG có giá trị mặc định — phải nạp danh sách
@@ -145,7 +154,7 @@ namespace IPGS.RemoteControl.CcuClient
             {
                 try
                 {
-                    using var client = new SshClient(options.Host, options.SshPort, options.Username, options.Password);
+                    using var client = SshClientFactory.CreateSsh(options.Host, options.SshPort, options.Username, options.Password);
                     client.Connect();
                     bool isConnected = client.IsConnected;
                     client.Disconnect();
@@ -171,7 +180,7 @@ namespace IPGS.RemoteControl.CcuClient
         {
             return Task.Run(() =>
             {
-                using var ssh = new SshClient(host, port, username, password);
+                using var ssh = SshClientFactory.CreateSsh(host, port, username, password);
                 ssh.Connect();
                 if (!ssh.IsConnected)
                     throw new Exception("Không thể kết nối SSH tới máy để reset màu màn hình.");
@@ -194,6 +203,11 @@ namespace IPGS.RemoteControl.CcuClient
 
         public Task DeployAsync(KioskDeployOptions options, Action<string>? onLog = null, CancellationToken cancellationToken = default)
         {
+            if (options.IsWindows || options.TargetOs == KioskTargetOs.Windows)
+            {
+                return DeployWindowsAsync(options, onLog, cancellationToken);
+            }
+
             return Task.Run(() =>
             {
                 void Log(string msg) => onLog?.Invoke(msg);
@@ -217,15 +231,16 @@ namespace IPGS.RemoteControl.CcuClient
                 string script2 = Path.Combine(scriptsDir, "2-configure-system.sh");
 
                 Log($"=== Bắt đầu deploy tới {options.Username}@{options.Host} ===");
+                Log($"📁 Bộ script: {scriptsDir}");
 
-                using var ssh = new SshClient(options.Host, options.SshPort, options.Username, options.Password);
+                using var ssh = SshClientFactory.CreateSsh(options.Host, options.SshPort, options.Username, options.Password);
                 ssh.Connect();
                 if (!ssh.IsConnected)
                     throw new Exception("Không thể mở kết nối SSH tới máy kiosk.");
 
                 // ── Bước 1: Upload scripts ────────────────────────────────────────
                 Log("--- [1/2] Tải script lên máy kiosk qua SFTP ---");
-                using (var sftp = new SftpClient(options.Host, options.SshPort, options.Username, options.Password))
+                using (var sftp = SshClientFactory.CreateSftp(options.Host, options.SshPort, options.Username, options.Password))
                 {
                     sftp.Connect();
                     if (options.RunInstallSoftware) UploadScript(sftp, script1, options.Username, Log);
@@ -319,9 +334,7 @@ namespace IPGS.RemoteControl.CcuClient
                     // Workspace/Dash/bàn phím ảo GNOME. Ánh xạ HideTopBar→hide_panel (cùng
                     // ý nghĩa "ẩn thanh trên/panel"), DisableDesktopIcons→hide_desktop_icons
                     // (tái dùng checkbox có sẵn, không cần thêm UI riêng).
-                    string args1 = options.IsLubuntu
-                        ? $"{B(options.HideTopBar)} {B(options.DisableDesktopIcons)} {B(options.InstallUnclutter)}"
-                        : $"{B(options.HideTopBar)} {B(options.HideActivities)} {B(options.HideWorkspaceSwitcher)} {B(options.HideDash)} {B(options.InstallUnclutter)} {B(options.HideVirtualKeyboard)}";
+                    string args1 = BuildInstallSoftwareArgs(options);
                     RunCommand(ssh, $"{envCmd} bash ~/1-install-software.sh {args1}", Log,
                         throwOnError: true, errorContext: "1-install-software.sh");
                 }
@@ -345,7 +358,7 @@ namespace IPGS.RemoteControl.CcuClient
                     if (options.Scope != DeployScope.MachineOnly && string.IsNullOrWhiteSpace(options.AppExec) && (options.EnableAutostart || options.EnableWatchdog))
                         throw new Exception(
                             "Chưa chọn lệnh autostart app (App exec) — cần thiết vì Autostart hoặc Watchdog đang bật. " +
-                            "Bấm '🔄 Nạp DS' để nạp danh sách ứng dụng thật từ máy ZCU rồi chọn, hoặc nhập tay lệnh.");
+                            "Bấm '🔄 Nạp DS' để nạp danh sách ứng dụng thật từ máy đích rồi chọn, hoặc nhập tay lệnh.");
 
                     // F28: 2 bản OS có SỐ THAM SỐ VÀ Ý NGHĨA KHÁC NHAU — không dùng chung
                     // args2 được. Lubuntu (scripts/lubuntu-kiosk/2-configure-system.sh) chỉ
@@ -360,9 +373,7 @@ namespace IPGS.RemoteControl.CcuClient
                     //   $6=block_sleep $7=skip_initial_setup $8=enable_autologin
                     //   $9=disable_sw_update $10=enable_autostart $11=lock_single_workspace
                     //   $12=lockdown_shell $13=enable_watchdog $14=enable_firewall (F27)
-                    string args2 = options.IsLubuntu
-                        ? $"{B(options.BlockSleep)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}"
-                        : $"{B(options.DisableHotCorner)} {B(options.DisableUbuntuDock)} {B(options.DisableDesktopIcons)} {B(options.BlockSleep)} {B(options.SkipInitialSetup)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}";
+                    string args2 = BuildConfigureSystemArgs(options);
                     // S1: quote đúng chuẩn POSIX — bản cũ '{kioskUser}' không escape '
                     // bên trong nên giá trị chứa ' có thể break-out khỏi quote.
                     // F08: throwOnError — trước đây exit code của script bị bỏ qua hoàn toàn,
@@ -377,7 +388,305 @@ namespace IPGS.RemoteControl.CcuClient
             }, cancellationToken);
         }
 
+        /// <summary>
+        /// Deploy kiosk setup cho máy đích Windows qua PowerShell/SSH.
+        /// Áp dụng các chính sách Registry và cấu hình hệ thống đã được kiểm chứng trên Windows 10/11 Home/Pro:
+        /// NoDesktop, AutoHideTaskbar (StuckRects3), DisableTaskMgr, DisableLockWorkstation, NoWinKeys,
+        /// NoRun, DisableNotificationCenter, AllowEdgeSwipe, Powercfg (Standby/Monitor 0), AutoAdminLogon,
+        /// NoAutoRebootWithLoggedOnUsers, Firewall, và tương tác khởi động lại Explorer trong session người dùng.
+        /// </summary>
+        public Task DeployWindowsAsync(KioskDeployOptions options, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                void Log(string msg) => onLog?.Invoke(msg);
+
+                Log($"=== Bắt đầu deploy Kiosk tới máy Windows {options.Username}@{options.Host}:{options.SshPort} ===");
+
+                using var ssh = SshClientFactory.CreateSsh(options.Host, options.SshPort, options.Username, options.Password);
+                ssh.Connect();
+                if (!ssh.IsConnected)
+                    throw new Exception("Không thể mở kết nối SSH tới máy Windows.");
+
+                string scriptContent = GenerateWindowsDeployScript(options);
+
+                string tempFileName = $"deploy_kiosk_{Environment.TickCount64 & 0xFFFF}.ps1";
+                string sftpPath = $"AppData/Local/Temp/{tempFileName}";
+                string psExecPath = $"$env:USERPROFILE/AppData/Local/Temp/{tempFileName}";
+
+                Log("📤 Đang tải kịch bản deploy PowerShell lên máy Windows...");
+                using (var sftp = SshClientFactory.CreateSftp(options.Host, options.SshPort, options.Username, options.Password))
+                {
+                    sftp.Connect();
+                    // G033: PowerShell 5.1 trên Windows bắt buộc UTF-8 CÓ BOM, nếu không sẽ đọc theo ANSI CP1252 làm vỡ chuỗi tiếng Việt và hỏng dấu nháy/ampersand.
+                    byte[] scriptBytes = Utf8WithBom(scriptContent);
+                    using var ms = new MemoryStream(scriptBytes);
+                    sftp.UploadFile(ms, sftpPath, true);
+                    sftp.Disconnect();
+                }
+
+                Log("🔄 Đang thực thi kịch bản Windows Kiosk Setup qua PowerShell...");
+                RunCommand(ssh, $"powershell.exe -ExecutionPolicy Bypass -File \"{psExecPath}\"", Log, throwOnError: true, errorContext: "deploy_kiosk.ps1");
+
+                RunCommand(ssh, $"powershell.exe -Command \"Remove-Item '{psExecPath}' -Force -ErrorAction SilentlyContinue\"", Log, silent: true);
+
+                ssh.Disconnect();
+                Log("=== HOÀN THÀNH — Đã áp dụng toàn bộ cấu hình Kiosk cho máy Windows. ===");
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sinh kịch bản PowerShell cấu hình Kiosk cho máy Windows dựa trên KioskDeployOptions.
+        /// </summary>
+        internal static string GenerateWindowsDeployScript(KioskDeployOptions options)
+        {
+            string kioskUser = string.IsNullOrWhiteSpace(options.KioskUser) ? options.Username : options.KioskUser;
+            string kioskPass = string.IsNullOrWhiteSpace(options.Password) ? "" : options.Password;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("# Windows Kiosk Deployment Script generated by CCU");
+            sb.AppendLine("$ErrorActionPreference = 'Continue'");
+            // Xuất UTF-8 (không BOM): sshd chạy powershell với stdout theo code page OEM (437/850) → tiếng Việt
+            // bị mất dấu thành '?' hoặc ký tự lỗi khi CCU giải mã UTF-8. Phải đặt TRƯỚC mọi Write-Output.
+            sb.AppendLine("try { & chcp.com 65001 | Out-Null } catch { }");
+            sb.AppendLine("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }");
+            sb.AppendLine("$OutputEncoding = New-Object System.Text.UTF8Encoding($false)");
+            sb.AppendLine("Write-Output '--- [Windows Kiosk Setup] Bắt đầu thiết lập cấu hình ---'");
+
+            bool isMachineScope = options.Scope == DeployScope.MachineOnly || options.Scope == DeployScope.All;
+            bool isSoftwareScope = options.Scope == DeployScope.SoftwareOnly || options.Scope == DeployScope.All;
+
+            if (isMachineScope)
+            {
+                sb.AppendLine("Write-Output '>>> Cấu hình Registry & Policies máy tính...'");
+
+                // 1. NoDesktop (Ẩn icon Desktop)
+                if (options.DisableDesktopIcons)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies' -Name 'Explorer' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoDesktop' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Ẩn toàn bộ icon trên Desktop (NoDesktop)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoDesktop' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Hiện lại icon trên Desktop'");
+                }
+
+                // 2. AutoHideTaskbar (StuckRects3 byte 8)
+                byte taskbarByte = options.HideTopBar ? (byte)0x03 : (byte)0x02;
+                sb.AppendLine("$stuckPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3'");
+                sb.AppendLine("if (Test-Path $stuckPath) {");
+                sb.AppendLine("    $val = (Get-ItemProperty -Path $stuckPath).Settings;");
+                sb.AppendLine("    if ($val -and $val.Length -ge 9) {");
+                sb.AppendLine($"        $val[8] = {taskbarByte};");
+                sb.AppendLine("        Set-ItemProperty -Path $stuckPath -Name 'Settings' -Value $val;");
+                sb.AppendLine($"        Write-Output '  [+] Đã cập nhật: Tự động ẩn thanh Taskbar (StuckRects3 byte 8 = 0x{taskbarByte:X2})'");
+                sb.AppendLine("    }");
+                sb.AppendLine("}");
+
+                // 3. DisableTaskMgr (Chặn Task Manager)
+                if (options.LockdownShell)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies' -Name 'System' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -Name 'DisableTaskMgr' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn Task Manager (DisableTaskMgr / Ctrl+Shift+Esc)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -Name 'DisableTaskMgr' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Cho phép mở Task Manager'");
+                }
+
+                // 4. DisableLockWorkstation (Chặn Win+L)
+                if (options.LockSingleWorkspace)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies' -Name 'System' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -Name 'DisableLockWorkstation' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn khóa máy Win+L (DisableLockWorkstation)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -Name 'DisableLockWorkstation' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Cho phép khóa máy Win+L'");
+                }
+
+                // 5. NoWinKeys (Chặn toàn bộ phím tắt Windows Key)
+                if (options.HideActivities)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies' -Name 'Explorer' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoWinKeys' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn toàn bộ phím tắt Windows Key (NoWinKeys: Win+R, Win+E, Win+X...)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoWinKeys' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Cho phép dùng phím tắt Windows Key'");
+                }
+
+                // 6. NoRun (Chặn hộp thoại Run Win+R)
+                if (options.DisableUbuntuDock)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies' -Name 'Explorer' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoRun' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn hộp thoại Run (NoRun)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -Name 'NoRun' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Cho phép mở hộp thoại Run'");
+                }
+
+                // 7. DisableNotificationCenter (Chặn Action Center / Notifications)
+                if (options.HideDash)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer')) { New-Item -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows' -Name 'Explorer' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableNotificationCenter' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn Action Center & thông báo (DisableNotificationCenter)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableNotificationCenter' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Bật lại Action Center'");
+                }
+
+                // 8. AllowEdgeSwipe (Chặn vuốt mép màn hình cảm ứng)
+                if (options.HideWorkspaceSwitcher)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI')) { New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows' -Name 'EdgeUI' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI' -Name 'AllowEdgeSwipe' -Value 0 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn vuốt mép màn hình cảm ứng (AllowEdgeSwipe = 0)'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI' -Name 'AllowEdgeSwipe' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Cho phép vuốt mép màn hình cảm ứng'");
+                }
+
+                // 9. BlockSleep (powercfg)
+                if (options.BlockSleep)
+                {
+                    sb.AppendLine("powercfg /change standby-timeout-ac 0");
+                    sb.AppendLine("powercfg /change monitor-timeout-ac 0");
+                    sb.AppendLine("powercfg /change hibernate-timeout-ac 0");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn Sleep & tắt màn hình khi cắm điện (Powercfg)'");
+                }
+
+                // 10. EnableAutologin
+                if (options.EnableAutologin && !string.IsNullOrWhiteSpace(kioskUser))
+                {
+                    sb.AppendLine($"Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name 'AutoAdminLogon' -Value '1' -Type String -Force");
+                    sb.AppendLine($"Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name 'DefaultUserName' -Value '{kioskUser}' -Type String -Force");
+                    if (!string.IsNullOrEmpty(kioskPass))
+                    {
+                        sb.AppendLine($"Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name 'DefaultPassword' -Value '{kioskPass}' -Type String -Force");
+                    }
+                    sb.AppendLine($"Write-Output '  [+] Đã cấu hình: Tự động đăng nhập Windows (AutoAdminLogon cho user {kioskUser})'");
+                }
+
+                // 11. DisableWindowsUpdateReboot
+                if (options.SkipInitialSetup)
+                {
+                    sb.AppendLine("if (-not (Test-Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU')) { New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate' -Name 'AU' -Force -ErrorAction SilentlyContinue | Out-Null }");
+                    sb.AppendLine("Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -Name 'NoAutoRebootWithLoggedOnUsers' -Value 1 -Type DWord -Force");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Chặn Windows Update tự động Reboot'");
+                }
+
+                // 12. Firewall
+                if (options.EnableFirewall)
+                {
+                    sb.AppendLine("netsh advfirewall set allprofiles state on");
+                    sb.AppendLine("netsh advfirewall firewall add rule name='Kztek-WinAgent' dir=in action=allow protocol=TCP localport=17600 2>$null");
+                    sb.AppendLine("netsh advfirewall firewall add rule name='Kztek-SSH' dir=in action=allow protocol=TCP localport=22 2>$null");
+                    sb.AppendLine("Write-Output '  [+] Đã bật: Tường lửa Windows (Mở port 22 SSH + 17600 WinAgent)'");
+                }
+
+                // Khởi động lại Explorer tương tác trên Session người dùng để áp dụng ngay
+                sb.AppendLine("Write-Output '>>> Khởi động lại Explorer trong phiên màn hình để áp dụng...'");
+                sb.AppendLine("taskkill /f /im explorer.exe 2>$null");
+                sb.AppendLine($"schtasks /create /tn 'RstExpKiosk' /tr 'C:\\Windows\\explorer.exe' /sc ONCE /st 00:00 /ru '{kioskUser}' /rp '{kioskPass}' /rl HIGHEST /it /f 2>$null");
+                sb.AppendLine("schtasks /run /tn 'RstExpKiosk' 2>$null");
+                sb.AppendLine("Start-Sleep -Seconds 2");
+                sb.AppendLine("schtasks /delete /tn 'RstExpKiosk' /f 2>$null");
+            }
+
+            if (isSoftwareScope)
+            {
+                sb.AppendLine("Write-Output '>>> Cấu hình Autostart & Watchdog phần mềm...'");
+                if (options.CustomShellKiosk && !string.IsNullOrWhiteSpace(options.AppExec))
+                {
+                    sb.AppendLine($"Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name 'Shell' -Value '{options.AppExec}' -Type String -Force");
+                    sb.AppendLine($"Write-Output '  [+] Đã đặt: Chế độ Custom Shell (Winlogon\\Shell = {options.AppExec})'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name 'Shell' -Force -ErrorAction SilentlyContinue");
+                }
+
+                if (options.EnableAutostart && !string.IsNullOrWhiteSpace(options.AppExec))
+                {
+                    sb.AppendLine($"Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'KioskApp' -Value '{options.AppExec}' -Type String -Force");
+                    sb.AppendLine($"Write-Output '  [+] Đã đăng ký: Autostart khởi động cùng Windows ({options.AppExec})'");
+                }
+                else
+                {
+                    sb.AppendLine("Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'KioskApp' -Force -ErrorAction SilentlyContinue");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Autostart khởi động cùng Windows'");
+                }
+
+                if (options.EnableWatchdog && !string.IsNullOrWhiteSpace(options.AppExec))
+                {
+                    string appExeName = Path.GetFileNameWithoutExtension(options.AppExec);
+                    sb.AppendLine("$watchdogScript = @\"");
+                    sb.AppendLine($"if (-not (Get-Process -Name '{appExeName}' -ErrorAction SilentlyContinue)) {{");
+                    sb.AppendLine($"    Start-Process '{options.AppExec}'");
+                    sb.AppendLine("}");
+                    sb.AppendLine("\"@");
+                    sb.AppendLine("$watchdogPath = \"$env:LOCALAPPDATA\\Kztek\\kiosk_watchdog.ps1\"");
+                    sb.AppendLine("New-Item -ItemType Directory -Path (Split-Path $watchdogPath) -Force -ErrorAction SilentlyContinue | Out-Null");
+                    sb.AppendLine("Set-Content -Path $watchdogPath -Value $watchdogScript -Force");
+                    sb.AppendLine($"schtasks /create /tn 'KztekKioskWatchdog' /tr \"powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File `\"$watchdogPath`\"\" /sc MINUTE /mo 1 /ru '{kioskUser}' /rp '{kioskPass}' /rl HIGHEST /it /f 2>$null");
+                    sb.AppendLine("Write-Output '  [+] Đã cài: Watchdog tự động giám sát và bật lại app kiosk nếu bị đóng'");
+                }
+                else
+                {
+                    sb.AppendLine("schtasks /delete /tn 'KztekKioskWatchdog' /f 2>$null");
+                    sb.AppendLine("Remove-Item -Path \"$env:LOCALAPPDATA\\Kztek\\kiosk_watchdog.ps1\" -Force -ErrorAction SilentlyContinue | Out-Null");
+                    sb.AppendLine("Write-Output '  [-] Đã tắt: Watchdog giám sát'");
+                }
+            }
+
+            sb.AppendLine("Write-Output '--- [Windows Kiosk Setup] Hoàn thành cấu hình Kiosk ---'");
+            return sb.ToString();
+        }
+
         private static string B(bool value) => value ? "1" : "0";
+
+        /// <summary>Tham số vị trí cho 1-install-software.sh — Lubuntu 3 tham số, Ubuntu/GNOME 6 tham số.</summary>
+        internal static string BuildInstallSoftwareArgs(KioskDeployOptions options) => options.IsLubuntu
+            ? $"{B(options.HideTopBar)} {B(options.DisableDesktopIcons)} {B(options.InstallUnclutter)}"
+            : $"{B(options.HideTopBar)} {B(options.HideActivities)} {B(options.HideWorkspaceSwitcher)} {B(options.HideDash)} {B(options.InstallUnclutter)} {B(options.HideVirtualKeyboard)}";
+
+        /// <summary>Tham số từ $3 cho 2-configure-system.sh — Lubuntu 8 tham số ($3..$10), Ubuntu/GNOME 12 tham số ($3..$14).</summary>
+        internal static string BuildConfigureSystemArgs(KioskDeployOptions options) => options.IsLubuntu
+            ? $"{B(options.BlockSleep)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}"
+            : $"{B(options.DisableHotCorner)} {B(options.DisableUbuntuDock)} {B(options.DisableDesktopIcons)} {B(options.BlockSleep)} {B(options.SkipInitialSetup)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}";
+
+        /// <summary>
+        /// UTF-8 CÓ BOM cho script PowerShell 5.1. Lưu ý: <c>Encoding.GetBytes()</c> KHÔNG bao giờ
+        /// chèn BOM (preamble chỉ được ghi bởi StreamWriter/File.WriteAllText) nên phải nối tay —
+        /// thiếu BOM thì PS 5.1 đọc file theo ANSI, vỡ tiếng Việt và sinh dấu nháy giả (lỗi
+        /// "The string is missing the terminator" / "AmpersandNotAllowed").
+        /// </summary>
+        internal static byte[] Utf8WithBom(string text)
+        {
+            byte[] bom = Encoding.UTF8.GetPreamble();
+            byte[] body = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
+            byte[] all = new byte[bom.Length + body.Length];
+            Buffer.BlockCopy(bom, 0, all, 0, bom.Length);
+            Buffer.BlockCopy(body, 0, all, bom.Length, body.Length);
+            return all;
+        }
 
         private static void UploadScript(SftpClient sftp, string localPath, string username, Action<string> log)
         {
@@ -534,30 +843,113 @@ for exec_cmd in order:
     print(prio + '\t' + name + '\t' + exec_cmd + '\t' + exists)
 ";
 
+        private static readonly string _scanWinScriptContent = @"
+try { & chcp.com 65001 | Out-Null } catch { }
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
+$OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$wsh = New-Object -ComObject WScript.Shell
+$dirs = @(""$env:ProgramData\Microsoft\Windows\Start Menu\Programs"", ""$env:APPDATA\Microsoft\Windows\Start Menu\Programs"")
+$items = @()
+foreach ($d in $dirs) {
+    if (Test-Path $d) {
+        Get-ChildItem -Path $d -Recurse -Filter ""*.lnk"" -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                $sc = $wsh.CreateShortcut($_.FullName)
+                $target = $sc.TargetPath
+                if ($target -and $target.EndsWith("".exe"", [StringComparison]::OrdinalIgnoreCase)) {
+                    $name = $_.BaseName
+                    $isRec = if ($name -match 'ipgs|kiosk|winagent' -or $target -match 'ipgs|kiosk|winagent') { 1 } else { 0 }
+                    $exists = if (Test-Path $target) { 1 } else { 0 }
+                    $items += [PSCustomObject]@{ Priority = $isRec; Name = $name; Exec = $target; Exists = $exists }
+                }
+            } catch {}
+        }
+    }
+}
+$progDirs = @(""$env:ProgramFiles"", ""${env:ProgramFiles(x86)}"")
+foreach ($pd in $progDirs) {
+    if (Test-Path $pd) {
+        Get-ChildItem -Path $pd -Recurse -Filter ""*kiosk*.exe"" -Depth 3 -ErrorAction SilentlyContinue | ForEach-Object {
+            $items += [PSCustomObject]@{ Priority = 1; Name = $_.BaseName; Exec = $_.FullName; Exists = 1 }
+        }
+    }
+}
+$unique = $items | Sort-Object -Property @{Expression='Priority';Descending=$true}, Name
+$seen = @{}
+foreach ($item in $unique) {
+    if (-not $seen.ContainsKey($item.Exec)) {
+        $seen[$item.Exec] = $true
+        Write-Output ""$($item.Priority)`t$($item.Name)`t$($item.Exec)`t$($item.Exists)""
+    }
+}
+";
+
         /// <summary>
-        /// Kết nối SSH tới máy ZCU, quét danh sách ứng dụng có thể dùng làm kiosk app:
-        /// .desktop trong /usr/share/applications + ~/.local/share/applications (lọc NoDisplay/Hidden),
-        /// binary kztek tại /opt/kztek/, /usr/bin/ipgs*, /usr/local/bin/ipgs*.
-        /// Kết quả đã sắp xếp: recommended (ipgs/kiosk) trước, còn lại theo thứ tự abc.
-        /// ExistsOnSystem=true nếu lệnh tìm thấy trên PATH hoặc đường dẫn tuyệt đối tồn tại.
+        /// Kết nối SSH tới máy đích (Linux hoặc Windows), quét danh sách ứng dụng có thể dùng làm kiosk app.
         /// </summary>
         public Task<List<KioskAppEntry>> LoadKioskAppsAsync(
             string host, int port, string username, string password,
-            CancellationToken ct = default)
+            CancellationToken ct = default, bool isWindows = false)
         {
             return Task.Run(() =>
             {
                 var results = new List<KioskAppEntry>();
-                // Tên ngẫu nhiên để tránh xung đột khi nhiều deploy chạy song song
-                string remotePath = $"/tmp/.kz_scan_{Environment.TickCount64 & 0xFFFF}.py";
 
-                using var ssh = new SshClient(host, port, username, password);
+                using var ssh = SshClientFactory.CreateSsh(host, port, username, password);
                 ssh.Connect();
                 if (!ssh.IsConnected)
-                    throw new Exception("Không thể kết nối SSH tới máy kiosk để quét ứng dụng.");
+                    throw new Exception("Không thể kết nối SSH tới máy đích để quét ứng dụng.");
+
+                if (isWindows)
+                {
+                    string scanFileName = $".kz_scan_{Environment.TickCount64 & 0xFFFF}.ps1";
+                    string sftpScanPath = $"AppData/Local/Temp/{scanFileName}";
+                    string psScanPath = $"$env:USERPROFILE/AppData/Local/Temp/{scanFileName}";
+
+                    using (var sftp = SshClientFactory.CreateSftp(host, port, username, password))
+                    {
+                        sftp.Connect();
+                        // G033: PowerShell 5.1 bắt buộc UTF-8 CÓ BOM
+                        byte[] bytes = Utf8WithBom(_scanWinScriptContent);
+                        using var ms = new MemoryStream(bytes);
+                        sftp.UploadFile(ms, sftpScanPath, true);
+                        sftp.Disconnect();
+                    }
+
+                    try
+                    {
+                        using var cmd = ssh.CreateCommand($"powershell.exe -ExecutionPolicy Bypass -File \"{psScanPath}\"", Encoding.UTF8);
+                        cmd.Execute();
+
+                        string output = cmd.Result ?? string.Empty;
+                        foreach (var line in output.Split('\n',
+                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            var parts = line.Split('\t');
+                            if (parts.Length < 4) continue;
+                            bool recommended = parts[0] == "1";
+                            string name      = parts[1];
+                            string execCmd   = parts[2];
+                            bool exists      = parts[3] == "1";
+                            if (!string.IsNullOrWhiteSpace(execCmd))
+                                results.Add(new KioskAppEntry(name, execCmd, recommended, exists));
+                        }
+                    }
+                    finally
+                    {
+                        using var delCmd = ssh.CreateCommand($"powershell.exe -Command \"Remove-Item '{psScanPath}' -Force -ErrorAction SilentlyContinue\"", Encoding.UTF8);
+                        delCmd.Execute();
+                        ssh.Disconnect();
+                    }
+
+                    return results;
+                }
+
+                // Tên ngẫu nhiên để tránh xung đột khi nhiều deploy chạy song song
+                string linuxRemotePath = $"/tmp/.kz_scan_{Environment.TickCount64 & 0xFFFF}.py";
 
                 // Upload script quét — normalize CRLF→LF, không BOM (giống UploadScript)
-                using (var sftp = new SftpClient(host, port, username, password))
+                using (var sftp = SshClientFactory.CreateSftp(host, port, username, password))
                 {
                     sftp.Connect();
                     string normalized = _scanScriptContent
@@ -565,13 +957,13 @@ for exec_cmd in order:
                     byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
                         .GetBytes(normalized);
                     using var ms = new MemoryStream(bytes);
-                    sftp.UploadFile(ms, remotePath, true);
+                    sftp.UploadFile(ms, linuxRemotePath, true);
                     sftp.Disconnect();
                 }
 
                 try
                 {
-                    using var cmd = ssh.CreateCommand($"python3 {remotePath}", Encoding.UTF8);
+                    using var cmd = ssh.CreateCommand($"python3 {linuxRemotePath}", Encoding.UTF8);
                     cmd.Execute();
 
                     string output = cmd.Result ?? string.Empty;
@@ -579,7 +971,7 @@ for exec_cmd in order:
 
                     if (cmd.ExitStatus != 0 && string.IsNullOrWhiteSpace(output))
                         throw new Exception(
-                            $"Không thể chạy python3 trên máy ZCU. {error.Trim()}".TrimEnd());
+                            $"Không thể chạy python3 trên máy đích. {error.Trim()}".TrimEnd());
 
                     // Parse: PRIORITY\tNAME\tEXEC\tEXISTS
                     foreach (var line in output.Split('\n',
@@ -601,7 +993,7 @@ for exec_cmd in order:
                     try
                     {
                         using var clean = ssh.CreateCommand(
-                            $"rm -f {remotePath}", Encoding.UTF8);
+                            $"rm -f {linuxRemotePath}", Encoding.UTF8);
                         clean.Execute();
                     }
                     catch { /* best-effort cleanup */ }
@@ -636,44 +1028,39 @@ for exec_cmd in order:
         }
 
         /// <summary>
-        /// F28: subDirName = "linux-kiosk" (Ubuntu/GNOME, mặc định) hoặc "lubuntu-kiosk"
-        /// (Lubuntu/LXQt) — cùng cơ chế resolve (resource nhúng ưu tiên, fallback tìm
-        /// trong source repo), chỉ khác tên thư mục con.
+        /// F28: subDirName = "linux-kiosk" (Ubuntu/GNOME, mặc định) hoặc "lubuntu-kiosk" (Lubuntu/LXQt).
+        /// Thứ tự: (1) bản nhúng đi kèm tool <c>Resources/scripts/&lt;sub&gt;</c> — luôn cùng phiên bản với tool;
+        /// (2) chỉ khi không có bản nhúng: thư mục <c>scripts/&lt;sub&gt;</c> của source repo thật
+        /// (có <c>IPGS.RemoteControl.sln</c> cùng cấp). KHÔNG nhận thư mục "scripts" lạ ở thư mục cha —
+        /// máy bàn giao từng bị lấy nhầm bộ script cũ (gọi sudo trực tiếp → "a terminal is required").
         /// </summary>
         private string? ResolveKioskScriptsDir(string subDirName = "linux-kiosk")
+            => ResolveKioskScriptsDir(subDirName, AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory());
+
+        internal static string? ResolveKioskScriptsDir(string subDirName, string? baseDir, string? currentDir)
         {
-            var searchRoots = new System.Collections.Generic.List<string>();
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            if (!string.IsNullOrEmpty(baseDir)) searchRoots.Add(baseDir);
+            static bool HasScripts(string dir) =>
+                File.Exists(Path.Combine(dir, "1-install-software.sh")) &&
+                File.Exists(Path.Combine(dir, "2-configure-system.sh"));
 
-            string currentDir = Directory.GetCurrentDirectory();
-            if (!string.IsNullOrEmpty(currentDir) && !searchRoots.Contains(currentDir))
-                searchRoots.Add(currentDir);
-
-            // 1. Ưu tiên tìm source repo scripts/ nếu đang chạy từ source repo (luôn có bản mới nhất)
-            foreach (var root in searchRoots)
+            // 1. Bản nhúng đi kèm tool (CcuUI.csproj: Content Include="Resources\**").
+            if (!string.IsNullOrEmpty(baseDir))
             {
-                string? dir = root;
-                for (int i = 0; i < 8 && dir != null; i++)
-                {
-                    string candidate = Path.Combine(dir, "scripts", subDirName);
-                    if (Directory.Exists(candidate) &&
-                        File.Exists(Path.Combine(candidate, "1-install-software.sh")) &&
-                        File.Exists(Path.Combine(candidate, "2-configure-system.sh")))
-                    {
-                        return candidate;
-                    }
-                    dir = Directory.GetParent(dir)?.FullName;
-                }
+                string embedded = Path.Combine(baseDir, "Resources", "scripts", subDirName);
+                if (HasScripts(embedded)) return embedded;
             }
 
-            // 2. Fallback: resource nhúng sẵn trong output CcuUI (khi deploy độc lập không có repo)
-            string? embedded = ResolveResourceDir(Path.Combine("scripts", subDirName));
-            if (!string.IsNullOrEmpty(embedded) &&
-                File.Exists(Path.Combine(embedded, "1-install-software.sh")) &&
-                File.Exists(Path.Combine(embedded, "2-configure-system.sh")))
+            // 2. Đang chạy từ source repo (VD bin\Debug\net8.0 trong repo) mà chưa có bản nhúng.
+            foreach (var root in new[] { baseDir, currentDir })
             {
-                return embedded;
+                string? dir = root;
+                for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+                {
+                    string candidate = Path.Combine(dir, "scripts", subDirName);
+                    if (File.Exists(Path.Combine(dir, "IPGS.RemoteControl.sln")) && HasScripts(candidate))
+                        return candidate;
+                    dir = Directory.GetParent(dir)?.FullName;
+                }
             }
 
             return null;

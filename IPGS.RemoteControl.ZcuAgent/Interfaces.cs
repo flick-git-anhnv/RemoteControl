@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using IPGS.RemoteControl.Protocol;
 using IPGS.RemoteControl.ZcuAgent.Capture;
 
@@ -28,6 +29,23 @@ internal sealed class CapturedFrame
     public required int    Height      { get; init; }
     /// <summary>Bytes per row (may be padded).</summary>
     public required int    BytesPerRow { get; init; }
+    /// <summary>
+    /// Khi <c>true</c>, bộ phát bỏ qua <see cref="FrameChangeDetector"/> (vd: stream camera NV12 luôn đổi 100% frame),
+    /// giúp tiết kiệm ~4.5 ms so sánh CPU mỗi khung trong khi vẫn giữ chống gửi trùng cho màn hình tĩnh (<c>false</c>).
+    /// </summary>
+    public bool            SkipChangeDetection { get; init; }
+}
+
+/// <summary>
+/// Hợp đồng bộ phát khung hình dùng chung cho các phiên <see cref="Net.ClientSession"/>.
+/// Cho phép <c>ArmDrmAgent</c> dùng pipeline 2-stage bất đồng bộ riêng mà không làm thay đổi hành vi <c>ZcuAgent</c>/<c>WinAgent</c>.
+/// </summary>
+internal interface IScreenCaptureBroadcaster
+{
+    int ActiveSubscribersCount { get; }
+    ScreenSize ScreenSize { get; }
+    ChannelReader<BroadcastFrame> Subscribe(string subscriberId);
+    void Unsubscribe(string subscriberId);
 }
 
 // ── Internal service interfaces (TDD §10.2) ──────────────────────────────
@@ -147,4 +165,10 @@ internal interface IDesktopPlatformService
 
     /// <summary>JSON {cpu, memory, os, arch} trả về cho SysInfoResp.</summary>
     string GatherSystemInfoJson();
+
+    /// <summary>
+    /// Chế độ riêng tư: màn hình vật lý của máy đích tối đen, hình chụp gửi về CCU vẫn bình thường.
+    /// Trả về trạng thái thật sau khi đổi — false nếu máy đích không che được (thiếu hỗ trợ / lỗi).
+    /// </summary>
+    Task<bool> SetPrivacyModeAsync(bool enabled, CancellationToken ct);
 }

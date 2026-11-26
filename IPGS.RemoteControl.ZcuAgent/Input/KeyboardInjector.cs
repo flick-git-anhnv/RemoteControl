@@ -29,11 +29,12 @@ internal sealed class KeyboardInjector : IKeyboardInjector
     private IntPtr   _display = IntPtr.Zero;
     private bool     _initialized;
     private bool     _disposed;
+    private readonly object _lock = new();
 
     /// <summary>
     /// Set of X11 keysyms currently in the "pressed" state — updated by SendKey.
     /// Used by ReleaseAllKeys to synthesize a release event for every stuck key.
-    /// Not thread-safe by design: all calls come from the single receive-loop task.
+    /// Protected by _lock for multi-client concurrent access.
     /// </summary>
     private readonly HashSet<uint> _downKeys = new();
 
@@ -70,27 +71,31 @@ internal sealed class KeyboardInjector : IKeyboardInjector
     {
         if (!_initialized || _disposed) return;
 
-        // XKeysymToKeycode returns 0 when the keysym has no physical key on the
-        // current keyboard layout — this is NOT an error, just skip gracefully.
-        var keycode = X11.XKeysymToKeycode(_display, keysym);
-        if (keycode == 0)
+        lock (_lock)
         {
-            _logger.LogWarning(
-                "KeyboardInjector: keysym 0x{Keysym:X} không map được keycode trên keymap hiện tại — bỏ qua",
-                keysym);
-            return;
+            if (!_initialized || _disposed) return;
+
+            // XKeysymToKeycode returns 0 when the keysym has no physical key on the
+            // current keyboard layout — this is NOT an error, just skip gracefully.
+            var keycode = X11.XKeysymToKeycode(_display, keysym);
+            if (keycode == 0)
+            {
+                _logger.LogWarning(
+                    "KeyboardInjector: keysym 0x{Keysym:X} không map được keycode trên keymap hiện tại — bỏ qua",
+                    keysym);
+                return;
+            }
+
+            // Track pressed state BEFORE sending so ReleaseAllKeys stays consistent
+            // even if XTest fails (rare, but defensive).
+            if (isDown)
+                _downKeys.Add(keysym);
+            else
+                _downKeys.Remove(keysym);
+
+            XTest.XTestFakeKeyEvent(_display, keycode, isDown, 0);
+            X11.XFlush(_display);
         }
-
-        // Track pressed state BEFORE sending so ReleaseAllKeys stays consistent
-        // even if XTest fails (rare, but defensive).
-        if (isDown)
-            _downKeys.Add(keysym);
-        else
-            _downKeys.Remove(keysym);
-
-        XTest.XTestFakeKeyEvent(_display, keycode, isDown, 0);
-        // Audit F-NEW-4: XFlush is mandatory to dispatch event without blocking on XSync
-        X11.XFlush(_display);
     }
 
     /// <summary>Physical key injection (scan mode): keycode dùng thẳng, layout ZCU tự dịch ra ký tự.</summary>
@@ -98,10 +103,15 @@ internal sealed class KeyboardInjector : IKeyboardInjector
     {
         if (!_initialized || _disposed || keycode < 8) return;
 
-        if (isDown) _downRawKeys.Add(keycode); else _downRawKeys.Remove(keycode);
+        lock (_lock)
+        {
+            if (!_initialized || _disposed || keycode < 8) return;
 
-        XTest.XTestFakeKeyEvent(_display, keycode, isDown, 0);
-        X11.XFlush(_display);
+            if (isDown) _downRawKeys.Add(keycode); else _downRawKeys.Remove(keycode);
+
+            XTest.XTestFakeKeyEvent(_display, keycode, isDown, 0);
+            X11.XFlush(_display);
+        }
     }
 
     /// <summary>
@@ -111,31 +121,36 @@ internal sealed class KeyboardInjector : IKeyboardInjector
     /// </summary>
     public void ReleaseAllKeys()
     {
-        if (!_initialized || _disposed || (_downKeys.Count == 0 && _downRawKeys.Count == 0)) return;
+        if (!_initialized || _disposed) return;
 
-        _logger.LogInformation(
-            "KeyboardInjector: releasing {Count} stuck key(s) on session end",
-            _downKeys.Count + _downRawKeys.Count);
-
-        foreach (var kc in _downRawKeys.ToArray())
-            XTest.XTestFakeKeyEvent(_display, kc, isPress: false, delay: 0);
-        _downRawKeys.Clear();
-
-        // Snapshot the set before iterating because SendKey modifies _downKeys.
-        var stuck = _downKeys.ToArray();
-        foreach (var keysym in stuck)
+        lock (_lock)
         {
-            var keycode = X11.XKeysymToKeycode(_display, keysym);
-            if (keycode == 0) continue;   // keysym no longer mappable — just discard
+            if (!_initialized || _disposed || (_downKeys.Count == 0 && _downRawKeys.Count == 0)) return;
 
-            XTest.XTestFakeKeyEvent(_display, keycode, isPress: false, delay: 0);
+            _logger.LogInformation(
+                "KeyboardInjector: releasing {Count} stuck key(s) on session end",
+                _downKeys.Count + _downRawKeys.Count);
+
+            foreach (var kc in _downRawKeys.ToArray())
+                XTest.XTestFakeKeyEvent(_display, kc, isPress: false, delay: 0);
+            _downRawKeys.Clear();
+
+            // Snapshot the set before iterating because SendKey modifies _downKeys.
+            var stuck = _downKeys.ToArray();
+            foreach (var keysym in stuck)
+            {
+                var keycode = X11.XKeysymToKeycode(_display, keysym);
+                if (keycode == 0) continue;   // keysym no longer mappable — just discard
+
+                XTest.XTestFakeKeyEvent(_display, keycode, isPress: false, delay: 0);
+            }
+
+            // One flush + sync covers all release events — saves round-trips.
+            X11.XFlush(_display);
+            X11.XSync(_display, false);
+
+            _downKeys.Clear();
         }
-
-        // One flush + sync covers all release events — saves round-trips.
-        X11.XFlush(_display);
-        X11.XSync(_display, false);
-
-        _downKeys.Clear();
     }
 
     // ── IDisposable ───────────────────────────────────────────────────────

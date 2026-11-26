@@ -39,6 +39,7 @@
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\MonitorInfo.cs"         Link="Shared\Capture\MonitorInfo.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\FrameChangeDetector.cs" Link="Shared\Capture\FrameChangeDetector.cs" />
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\JpegEncoder.cs"         Link="Shared\Capture\JpegEncoder.cs" />
+    <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\ScreenCaptureBroadcaster.cs" Link="Shared\Capture\ScreenCaptureBroadcaster.cs" />
     <!-- RemoteControlHostedService tham chiếu kiểu này; trên Windows luôn tắt (AutoHeadlessResolution=false trong Program.cs) nên xrandr không bao giờ chạy. -->
     <Compile Include="..\IPGS.RemoteControl.ZcuAgent\Capture\HeadlessResolutionAdapter.cs" Link="Shared\Capture\HeadlessResolutionAdapter.cs" />
   </ItemGroup>
@@ -48,8 +49,9 @@
     <PackageReference Include="SkiaSharp"                    Version="2.88.9" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="2.88.9" />
 
-    <PackageReference Include="Microsoft.Extensions.Hosting"            Version="8.0.1" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting"                 Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json"      Version="8.0.1" />
   </ItemGroup>
 
   <ItemGroup>

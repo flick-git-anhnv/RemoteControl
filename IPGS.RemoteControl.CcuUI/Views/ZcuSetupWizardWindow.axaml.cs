@@ -73,6 +73,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
             if (!string.IsNullOrWhiteSpace(prefill.SetupAllowedClientIPs)) PART_AllowedIPs.Text = prefill.SetupAllowedClientIPs;
             if (prefill.SetupTargetFps is > 0) PART_TargetFps.Text = prefill.SetupTargetFps.Value.ToString();
             if (prefill.SetupJpegQuality is > 0) PART_JpegQuality.Text = prefill.SetupJpegQuality.Value.ToString();
+            if (prefill.SetupMaxConcurrentClients.HasValue) PART_MaxConcurrentClients.Text = prefill.SetupMaxConcurrentClients.Value.ToString();
         }
 
         private void GenerateRandomToken()
@@ -101,6 +102,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 : SshInstallerOptions.DefaultLanAllowedClientIPs;
             if (!int.TryParse(PART_TargetFps.Text?.Trim(), out int targetFps)) targetFps = 30;
             if (!int.TryParse(PART_JpegQuality.Text?.Trim(), out int jpegQuality)) jpegQuality = 70;
+            if (!int.TryParse(PART_MaxConcurrentClients.Text?.Trim(), out int maxConcurrentClients)) maxConcurrentClients = 3;
+            maxConcurrentClients = maxConcurrentClients <= 0 ? 0 : Math.Min(5, maxConcurrentClients);
 
             if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser) || string.IsNullOrEmpty(token))
             {
@@ -119,6 +122,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 known.SetupAllowedClientIPs = allowedIps;
                 known.SetupTargetFps = targetFps;
                 known.SetupJpegQuality = jpegQuality;
+                known.SetupMaxConcurrentClients = maxConcurrentClients;
                 ComputerProfileStore.Instance.Save(known);
             }
 
@@ -141,7 +145,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
             string? publishDir = FindPrebuiltZcuAgentPublishDir();
             if (publishDir != null)
             {
-                Log("Đã tìm thấy thư mục publish ZcuAgent (Linux) sẵn có tại: " + publishDir);
+                Log("Đã tìm thấy bộ cài Remote Agent (Linux) dựng sẵn tại: " + publishDir);
             }
 
             var options = new SshInstallerOptions
@@ -155,6 +159,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 AllowedClientIPs = allowedIps,
                 TargetFps = targetFps,
                 JpegQuality = jpegQuality,
+                MaxConcurrentClients = maxConcurrentClients,
                 PublishSourceDir = publishDir
             };
 
@@ -173,13 +178,14 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 PART_StatusMsg.Foreground = Avalonia.Media.Brushes.Green;
                 PART_StatusMsg.Text = "Cài đặt Remote Agent hoàn tất!";
 
-                // Save to computer profile if checked
-                if (PART_CheckSaveProfile.IsChecked == true)
+                // Máy ĐÃ có trong danh sách: luôn cập nhật token/cổng mới — agent vừa nhận token này, giữ token cũ
+                // trong CCU thì bấm "Kết nối" sẽ báo sai token. Tick chỉ quyết định có THÊM máy mới vào danh sách không.
+                var existing = ComputerProfileStore.Instance.GetById(_prefillId)
+                    ?? ComputerProfileStore.Instance.GetAll().FirstOrDefault(p =>
+                        p.Host.Equals(_sshHost, StringComparison.OrdinalIgnoreCase));
+                if (existing != null || PART_CheckSaveProfile.IsChecked == true)
                 {
                     // Cập nhật CHÍNH máy đang cài (giữ Id/Tên/Ghi chú/MAC) — không tạo bản sao mới.
-                    var existing = ComputerProfileStore.Instance.GetById(_prefillId)
-                        ?? ComputerProfileStore.Instance.GetAll().FirstOrDefault(p =>
-                            p.Host.Equals(_sshHost, StringComparison.OrdinalIgnoreCase));
                     var profile = new ComputerProfile
                     {
                         Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
@@ -198,6 +204,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                         SetupAllowedClientIPs = allowedIps,
                         SetupTargetFps = targetFps,
                         SetupJpegQuality = jpegQuality,
+                        SetupMaxConcurrentClients = maxConcurrentClients,
                         CreatedAt = existing?.CreatedAt ?? DateTimeOffset.Now,
                         LastConnectedAt = DateTimeOffset.Now
                     };
@@ -224,7 +231,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
             }
         }
 
-        private static string? FindPrebuiltZcuAgentPublishDir()
+        /// <summary>Dùng chung với "Cài / Cập nhật Remote Agent" hàng loạt (BulkActionWindow).</summary>
+        internal static string? FindPrebuiltZcuAgentPublishDir()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string embedded = Path.Combine(baseDir, "Resources", "zcu-agent", "linux-x64");

@@ -3,7 +3,7 @@
         xmlns:controls="clr-namespace:IPGS.RemoteControl.CcuUI.Controls"
         xmlns:kz="clr-namespace:KztekComponentAvalonia.Controls;assembly=KztekComponentAvalonia"
         x:Class="IPGS.RemoteControl.CcuUI.Views.ZcuSetupWizardWindow"
-        Title="Cài đặt IPGS Remote Agent lên Máy khách (qua SSH)"
+        Title="Cài đặt IPGS Remote Agent lên máy đích (qua SSH)"
         Width="680" Height="860"
         WindowStartupLocation="CenterOwner"
         CanResize="True">
@@ -13,7 +13,7 @@
     <!-- ── Header ────────────────────────────────────────────────── -->
     <Border Grid.Row="0" Background="{DynamicResource kz.brush.navy.900}" Padding="20,16">
       <StackPanel Spacing="4">
-        <TextBlock Text="Cài đặt &amp; Thiết lập Máy khách Remote Agent Tự động"
+        <TextBlock Text="Tự động cài đặt &amp; thiết lập Remote Agent trên máy đích"
                    Foreground="White" FontSize="16" FontWeight="Bold" />
         <TextBlock Text="Tự động nhận diện HĐH (Linux / Windows), cài đặt Remote Agent, cấu hình Service/Scheduled Task, Firewall &amp; chống khoá màn hình qua SSH"
                    Foreground="#A5B4FC" FontSize="12" />
@@ -61,19 +61,23 @@
                 <kz:KzTextBox x:Name="PART_AllowedIPs" Text="0.0.0.0/0" PlaceholderText="Mặc định: 0.0.0.0/0 (cho phép tất cả) hoặc dải LAN (VD: 192.168.1.0/24)" />
               </StackPanel>
 
-              <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto">
-                <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,8,0">
+              <Grid Grid.Column="1" ColumnDefinitions="*,*,*" RowDefinitions="Auto">
+                <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,6,0">
                   <TextBlock Text="FPS (5-30):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
                   <kz:KzTextBox x:Name="PART_TargetFps" Text="30" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock Text="Chất lượng JPEG (%):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
+                <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,6,0">
+                  <TextBlock Text="Chất lượng (%):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
                   <kz:KzTextBox x:Name="PART_JpegQuality" Text="70" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="Số máy (0-5):" ToolTip.Tip="0 = Không giới hạn (Unlimited); 1-5 = Giới hạn số máy remote cùng lúc (mặc định 3)" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
+                  <kz:KzTextBox x:Name="PART_MaxConcurrentClients" Text="3" />
                 </StackPanel>
               </Grid>
             </Grid>
 
-            <CheckBox x:Name="PART_CheckSaveProfile" Content="Tự động lưu máy tính này vào danh sách quản lý sau khi cài đặt thành công" IsChecked="True"/>
+            <CheckBox x:Name="PART_CheckSaveProfile" Content="Thêm máy này vào danh sách quản lý sau khi cài thành công (máy đã có trong danh sách luôn được cập nhật token mới)" IsChecked="True"/>
           </StackPanel>
         </Border>
 

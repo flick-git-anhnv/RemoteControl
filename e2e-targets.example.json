@@ -1,0 +1,12 @@
+{
+  // Bộ test đầu-cuối trên máy đích THẬT (cụm C13-E2E). Copy file này thành e2e-targets.json (đã .gitignore — có token)
+  // rồi điền máy cần test. Bỏ trống / xoá mục nào thì E2E của HĐH đó được bỏ qua (Skipped).
+  // Token: xem trong CCU (Sửa máy) hoặc appsettings.json của agent trên máy đích.
+  // minFps = 0: chỉ ghi lại FPS đo được (không kiểm); đặt > 0 để kiểm ngưỡng. maxRttMs: ngưỡng độ trễ ping.
+  // CHỈ dùng máy THỬ NGHIỆM: mỗi lượt để lại 1 file "ipgs-e2e …" 2 MB trong thư mục nhận (~/RemoteTransfer),
+  // ghi đè clipboard máy đích, và che đen màn hình thật vài giây (tắt bằng "testPrivacy": false).
+  "windows":   { "host": "", "port": 17600, "token": "", "minFps": 0, "maxRttMs": 200, "testPrivacy": true },
+  "ubuntu":    { "host": "", "port": 17600, "token": "", "minFps": 0, "maxRttMs": 200, "testPrivacy": true },
+  "lubuntu":   { "host": "", "port": 17600, "token": "", "minFps": 0, "maxRttMs": 200, "testPrivacy": true },
+  "arm64-drm": { "host": "", "port": 17600, "token": "", "minFps": 0, "maxRttMs": 200, "testPrivacy": true }
+}

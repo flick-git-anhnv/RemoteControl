@@ -7,6 +7,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C06-ProvisioningInstall")]
 public class WindowsRemoteProvisioningTests
 {
     // ── 1. ShellQuote: PowerShell Quoting & Windows Username Validation ──
@@ -191,7 +192,11 @@ public class WindowsRemoteProvisioningTests
     [Fact]
     public void BuildWindowsMetricsCommand_ContainsExpectedCimQueries()
     {
-        string cmd = ComputerStatusChecker.BuildWindowsMetricsCommand();
+        string wire = ComputerStatusChecker.BuildWindowsMetricsCommand();
+        // Lệnh gửi qua SSH phải là -EncodedCommand (tránh shell ngoài expand $cpu/$os...).
+        Assert.Contains("-EncodedCommand", wire);
+        string b64 = wire[(wire.IndexOf("-EncodedCommand", StringComparison.Ordinal) + "-EncodedCommand".Length)..].Trim();
+        string cmd = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(b64));
         Assert.Contains("Win32_Processor", cmd);
         Assert.Contains("Win32_OperatingSystem", cmd);
         Assert.Contains("Win32_LogicalDisk", cmd);
@@ -341,14 +346,38 @@ public class WindowsRemoteProvisioningTests
         Assert.Throws<ArgumentException>(() => RemoteAppInstallService.ValidateInstallerPackagePath(invalidPath));
     }
 
+    private static string DecodeEncodedCommand(string cmd)
+    {
+        const string marker = "-EncodedCommand ";
+        int i = cmd.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(i >= 0, "Lệnh phải dùng -EncodedCommand để shell ngoài không nội suy $.");
+        return System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(cmd[(i + marker.Length)..]));
+    }
+
     [Fact]
     public void BuildWindowsInstallCommand_MsiAndExe_GeneratesSilentCommands()
     {
-        string msiCmd = RemoteAppInstallService.BuildWindowsInstallCommand(@"C:\Users\Public\kztek-app.msi");
-        Assert.Contains("msiexec.exe /i 'C:\\Users\\Public\\kztek-app.msi' /qn /norestart", msiCmd);
+        string msi = DecodeEncodedCommand(RemoteAppInstallService.BuildWindowsInstallCommand(@"C:\Users\Public\kztek-app.msi"));
+        Assert.Contains("msiexec.exe", msi);
+        Assert.Contains("'/qn'", msi);
+        Assert.Contains("'C:\\Users\\Public\\kztek-app.msi'", msi);
+        Assert.Contains("exit $p.ExitCode", msi);
 
-        string exeCmd = RemoteAppInstallService.BuildWindowsInstallCommand(@"C:\Users\Public\kztek-setup.exe");
-        Assert.Contains("& 'C:\\Users\\Public\\kztek-setup.exe' /S", exeCmd);
+        string exe = DecodeEncodedCommand(RemoteAppInstallService.BuildWindowsInstallCommand(@"C:\Users\Public\kztek-setup.exe"));
+        Assert.Contains("-FilePath 'C:\\Users\\Public\\kztek-setup.exe'", exe);
+        Assert.Contains("'/S'", exe);
+    }
+
+    [Fact]
+    public void BuildWindowsUninstallAndLaunch_EscapeAppName_AndUseEncodedCommand()
+    {
+        string un = DecodeEncodedCommand(RemoteAppInstallService.BuildWindowsUninstallCommand("Kztek App's \"x\""));
+        Assert.Contains("$name = 'Kztek App''s \"x\"';", un);
+        Assert.Contains("Uninstall", un);
+        string launch = DecodeEncodedCommand(RemoteAppInstallService.BuildWindowsLaunchCommand("Kztek App"));
+        Assert.Contains("New-ScheduledTaskPrincipal", launch);
+        Assert.Throws<ArgumentException>(() => RemoteAppInstallService.BuildWindowsUninstallCommand("  "));
+        Assert.Contains("Uninstall", DecodeEncodedCommand(RemoteAppInstallService.BuildWindowsListAppsCommand()));
     }
 
     // ── 8. Windows Zero-Touch Bootstrap Scripts Integrity ──

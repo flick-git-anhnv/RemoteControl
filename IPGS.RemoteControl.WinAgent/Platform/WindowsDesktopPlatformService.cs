@@ -16,7 +16,15 @@ internal sealed class WindowsDesktopPlatformService : IDesktopPlatformService
     private readonly ILogger<WindowsDesktopPlatformService> _logger;
     private int _openChatBoxes;
 
-    public WindowsDesktopPlatformService(ILogger<WindowsDesktopPlatformService> logger) => _logger = logger;
+    private readonly Win32PrivacyScreen _privacy;
+
+    public WindowsDesktopPlatformService(ILogger<WindowsDesktopPlatformService> logger)
+    {
+        _logger  = logger;
+        _privacy = new Win32PrivacyScreen(logger);
+    }
+
+    public Task<bool> SetPrivacyModeAsync(bool enabled, CancellationToken ct) => _privacy.SetAsync(enabled);
 
     public string AgentName => "WinAgent";
 

@@ -4,6 +4,8 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using IPGS.RemoteControl.CcuUI.Input;
 using IPGS.RemoteControl.CcuUI.ViewModels;
 
 namespace IPGS.RemoteControl.CcuUI.Views;
@@ -32,7 +34,121 @@ public partial class RemoteScreenControl : UserControl
 
         // Release all held keys when this control loses keyboard focus to prevent
         // stuck keys on ZCU (CCU-side layer of the 2-layer protection — TDD §17).
+        AddHandler(GotFocusEvent,  OnGotFocus,  RoutingStrategies.Bubble);
         AddHandler(LostFocusEvent, OnLostFocus, RoutingStrategies.Bubble);
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
+    }
+
+    private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
+    private WindowsSystemKeyHook? _systemKeyHook;
+    private Window? _hostWindow;
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        _hostWindow = TopLevel.GetTopLevel(this) as Window;
+        if (_hostWindow is not null)
+        {
+            _hostWindow.Activated += OnHostWindowActivationChanged;
+            _hostWindow.Deactivated += OnHostWindowActivationChanged;
+            _hostWindow.AddHandler(GotFocusEvent, OnHostFocusChanged, RoutingStrategies.Bubble, handledEventsToo: true);
+            _hostWindow.AddHandler(LostFocusEvent, OnHostFocusChanged, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+
+        if (OperatingSystem.IsWindows() && _systemKeyHook is null)
+        {
+            _systemKeyHook = new WindowsSystemKeyHook(OnInterceptedSystemKey);
+        }
+
+        if (DataContext is RemoteScreenViewModel vm)
+            vm.PropertyChanged += OnVmPropertyChanged;
+
+        UpdateSystemKeyCapture();
+    }
+
+    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RemoteScreenViewModel.IsStreaming))
+        {
+            void Sync()
+            {
+                if (_hostWindow is { IsActive: true } && DataContext is RemoteScreenViewModel { IsStreaming: true } && !IsTextInputFocused())
+                    Focus();
+                UpdateSystemKeyCapture();
+            }
+
+            if (Dispatcher.UIThread.CheckAccess())
+                Sync();
+            else
+                Dispatcher.UIThread.Post(Sync);
+        }
+    }
+
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (DataContext is RemoteScreenViewModel vm)
+            vm.PropertyChanged -= OnVmPropertyChanged;
+        if (_hostWindow is not null)
+        {
+            _hostWindow.Activated -= OnHostWindowActivationChanged;
+            _hostWindow.Deactivated -= OnHostWindowActivationChanged;
+            _hostWindow.RemoveHandler(GotFocusEvent, OnHostFocusChanged);
+            _hostWindow.RemoveHandler(LostFocusEvent, OnHostFocusChanged);
+            _hostWindow = null;
+        }
+
+        _systemKeyHook?.Dispose();
+        _systemKeyHook = null;
+    }
+
+    private void OnHostWindowActivationChanged(object? sender, EventArgs e)
+    {
+        if (_hostWindow is { IsActive: true } && !IsTextInputFocused())
+            Focus();
+        UpdateSystemKeyCapture();
+        if (_hostWindow is { IsActive: false } && DataContext is RemoteScreenViewModel vm)
+            vm.ReleaseAllDownKeys();
+    }
+
+    private void OnGotFocus(object? sender, RoutedEventArgs e) => UpdateSystemKeyCapture();
+
+    private void OnHostFocusChanged(object? sender, RoutedEventArgs e) => UpdateSystemKeyCapture();
+
+    private bool IsTextInputFocused() => _hostWindow?.FocusManager?.GetFocusedElement() is TextBox;
+
+    private void UpdateSystemKeyCapture()
+    {
+        var vm = DataContext as RemoteScreenViewModel;
+        bool isStreaming = vm?.IsStreaming == true;
+        RemoteImage.Cursor = ShouldHideLocalCursor(isStreaming, vm?.Client.ServerName)
+            ? HiddenCursor
+            : null;
+
+        if (_systemKeyHook is null) return;
+        bool winActive = _hostWindow?.IsActive ?? false;
+        _systemKeyHook.IsCapturing = ShouldCaptureSystemKeys(isStreaming, winActive, IsTextInputFocused());
+    }
+
+    public static bool ShouldCaptureSystemKeys(bool isStreaming, bool windowActive, bool isTextInputFocused) =>
+        isStreaming && windowActive && !isTextInputFocused;
+
+    public static bool ShouldHideLocalCursor(bool isStreaming, string? serverName) =>
+        isStreaming &&
+        !string.IsNullOrEmpty(serverName) &&
+        serverName.StartsWith("WinAgent", StringComparison.OrdinalIgnoreCase);
+
+    private void OnInterceptedSystemKey(Key key, PhysicalKey physicalKey, bool isDown)
+    {
+        void Dispatch()
+        {
+            if (DataContext is not RemoteScreenViewModel vm || !vm.IsStreaming) return;
+            if (isDown)
+                vm.HandleKeyDown(key, null, KeyModifiers.None, physicalKey);
+            else
+                vm.HandleKeyUp(key, null, KeyModifiers.None, physicalKey);
+        }
+
+        Dispatcher.UIThread.Post(Dispatch);
     }
 
     // ── Pointer event handlers ───────────────────────────────────────────────
@@ -244,7 +360,7 @@ public partial class RemoteScreenControl : UserControl
                     var rel = Path.GetRelativePath(root.FullName, fsi.FullName).Replace('\\', '/');
                     ops.Add(new PasteOp(fsi.FullName, $"{topRemote}/{rel}", fsi is DirectoryInfo));
                     if (ops.Count > MaxPasteEntries)
-                        throw new InvalidOperationException($"Quá nhiều mục (> {MaxPasteEntries}) — hãy nén thành .zip rồi gửi bằng nút File");
+                        throw new InvalidOperationException($"Quá nhiều mục (> {MaxPasteEntries}) — hãy nén thành 1 file .zip rồi Copy/Dán lại");
                 }
             }
             if (tops.Count == 0) return null;
@@ -315,6 +431,7 @@ public partial class RemoteScreenControl : UserControl
     private void OnLostFocus(object? sender, RoutedEventArgs e)
     {
         _swallowVUp = false;
+        UpdateSystemKeyCapture();
         // Release all held keys so ZCU does not get stuck keys when the user
         // alt-tabs away or clicks outside the remote screen area.
         if (DataContext is RemoteScreenViewModel vm)

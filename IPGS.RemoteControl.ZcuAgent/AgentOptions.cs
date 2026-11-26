@@ -58,6 +58,23 @@ public sealed class AgentOptions
     /// <summary>Dung lượng tối đa mỗi file (byte). Mặc định 1 GB.</summary>
     public long MaxTransferBytes { get; set; } = 1L * 1024 * 1024 * 1024;
 
+    /// <summary>
+    /// Số lượng máy CCU tối đa cho phép remote đồng thời:
+    /// 0 = không giới hạn (Unlimited); 1–5 = giới hạn từ 1 đến 5 máy (nếu cấu hình > 5 sẽ tự động ép về trần an toàn 5).
+    /// Mặc định: 3.
+    /// </summary>
+    public int MaxConcurrentClients { get; set; } = 3;
+
+    /// <summary>
+    /// Giá trị giới hạn hiệu lực sau khi chuẩn hóa: 0 (Unlimited) hoặc 1–5.
+    /// </summary>
+    public int EffectiveMaxConcurrentClients => MaxConcurrentClients switch
+    {
+        <= 0 => 0, // 0 = Unlimited (không giới hạn)
+        > 5 => 5,  // Giới hạn an toàn tối đa 5
+        _ => MaxConcurrentClients
+    };
+
     /// <summary>Target capture frame rate (5–30). Default: <see cref="RemoteControlConstants.TargetFps"/> (15).</summary>
     public int TargetFps { get; set; } = RemoteControlConstants.TargetFps;
 

@@ -99,6 +99,7 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
 
     // Chế độ phím vật lý (scan mode): keycode X11 đang giữ + cờ bật/tắt.
     private readonly HashSet<byte> _downRawKeys = new();
+    private CancellationTokenSource? _deleteRepeatCts;
     /// <summary>true = gửi phím theo vị trí vật lý (cần agent ≥ 1.2); false = gửi theo ký tự/keysym.</summary>
     public bool UseScanMode { get; set; }
 
@@ -271,11 +272,21 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
     {
         if (!IsStreaming) return;
 
+        bool isPlainDeleteOrBack = (key == Avalonia.Input.Key.Delete || key == Avalonia.Input.Key.Back) &&
+                                   modifiers == Avalonia.Input.KeyModifiers.None &&
+                                   !IsCtrlHeld && !IsShiftHeld;
+
         // Chế độ phím vật lý: gửi keycode, layout/IME máy đích tự dịch ra ký tự.
         if (UseScanMode && PhysicalKeyMapper.ToX11Keycode(physicalKey) is { } rawCode)
         {
             if (_downRawKeys.Add(rawCode))
+            {
                 _ = _client.SendRawKeyEventAsync(rawCode, isDown: true);
+                if (isPlainDeleteOrBack)
+                    StartDeleteRepeat(useRaw: true, rawCode: rawCode, keysym: 0);
+                else
+                    StopDeleteRepeat();
+            }
             return;
         }
 
@@ -286,6 +297,10 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
         if (!_downKeysyms.Add(keysym.Value)) return;
 
         _ = _client.SendKeyEventAsync(keysym.Value, isDown: true);
+        if (isPlainDeleteOrBack)
+            StartDeleteRepeat(useRaw: false, rawCode: 0, keysym: keysym.Value);
+        else
+            StopDeleteRepeat();
     }
 
     /// <summary>
@@ -296,6 +311,9 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
         Avalonia.Input.KeyModifiers modifiers = Avalonia.Input.KeyModifiers.None,
         Avalonia.Input.PhysicalKey physicalKey = Avalonia.Input.PhysicalKey.None)
     {
+        if (key == Avalonia.Input.Key.Delete || key == Avalonia.Input.Key.Back)
+            StopDeleteRepeat();
+
         if (!IsStreaming) return;
 
         // Nhả phím nào đang giữ ở chế độ vật lý thì nhả đúng phím đó (kể cả khi vừa tắt scan mode).
@@ -319,6 +337,8 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
     /// </summary>
     public void ReleaseAllDownKeys()
     {
+        StopDeleteRepeat();
+
         foreach (var code in _downRawKeys.ToArray())
             _ = _client.SendRawKeyEventAsync(code, isDown: false);
         _downRawKeys.Clear();
@@ -331,6 +351,62 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
 
         foreach (uint keysym in toRelease)
             _ = _client.SendKeyEventAsync(keysym, isDown: false);
+    }
+
+    public static int GetDeleteRepeatIntervalMs(int repeatIndex) => repeatIndex switch
+    {
+        <= 0  => 320,
+        <= 5  => 80,
+        <= 15 => 45,
+        <= 30 => 25,
+        _     => 12,
+    };
+
+    private void StartDeleteRepeat(bool useRaw, byte rawCode, uint keysym)
+    {
+        StopDeleteRepeat();
+        var cts = new CancellationTokenSource();
+        _deleteRepeatCts = cts;
+        _ = RunDeleteRepeatLoopAsync(useRaw, rawCode, keysym, cts.Token);
+    }
+
+    private void StopDeleteRepeat()
+    {
+        var cts = Interlocked.Exchange(ref _deleteRepeatCts, null);
+        if (cts is null) return;
+        try { cts.Cancel(); } catch { /* ignored */ }
+        cts.Dispose();
+    }
+
+    private async Task RunDeleteRepeatLoopAsync(bool useRaw, byte rawCode, uint keysym, CancellationToken ct)
+    {
+        try
+        {
+            int repeatIndex = 0;
+            while (!ct.IsCancellationRequested && IsStreaming && !_disposed)
+            {
+                await Task.Delay(GetDeleteRepeatIntervalMs(repeatIndex), ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested || !IsStreaming || _disposed)
+                    break;
+
+                if (useRaw)
+                {
+                    await _client.SendRawKeyEventAsync(rawCode, isDown: false).ConfigureAwait(false);
+                    await _client.SendRawKeyEventAsync(rawCode, isDown: true).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _client.SendKeyEventAsync(keysym, isDown: false).ConfigureAwait(false);
+                    await _client.SendKeyEventAsync(keysym, isDown: true).ConfigureAwait(false);
+                }
+
+                repeatIndex++;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected when Delete is released or focus is lost.
+        }
     }
 
     // ── Display Mode & Aspect Ratio Adaptation ───────────────────────────────
@@ -476,7 +552,7 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
             {
                 ConnectionState.Connecting      => "Đang kết nối...",
                 ConnectionState.Authenticating  => "Đang xác thực...",
-                ConnectionState.Streaming       => "Đã kết nối — Đang xem màn hình ZCU",
+                ConnectionState.Streaming       => "Đã kết nối — Đang xem màn hình máy đích",
                 ConnectionState.Faulted         => "Lỗi kết nối",
                 ConnectionState.Disconnected    => "Đã ngắt kết nối",
                 _                               => e.Current.ToString()
@@ -493,7 +569,7 @@ public sealed partial class RemoteScreenViewModel : ObservableObject, IDisposabl
             if (e.Current == ConnectionState.Faulted && e.Reason is not null)
             {
                 ErrorMessage = e.Reason.Contains("AUTH_FAIL", StringComparison.OrdinalIgnoreCase)
-                    ? "Token không hợp lệ. Kiểm tra lại cấu hình token trong appsettings."
+                    ? "Token không khớp với máy đích. Ở danh sách máy, bấm ⋯ → \"Sửa thông tin\" → \"Lấy token của máy đích\" rồi Lưu và kết nối lại."
                     : e.Reason.Contains("Max reconnect", StringComparison.OrdinalIgnoreCase)
                         ? "Không thể kết nối sau nhiều lần thử. Kiểm tra địa chỉ và kết nối mạng."
                         : $"Lỗi: {e.Reason}";

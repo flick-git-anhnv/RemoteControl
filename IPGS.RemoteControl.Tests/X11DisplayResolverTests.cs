@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C04-DisplayResolution")]
 public class X11DisplayResolverTests
 {
     [Theory]
