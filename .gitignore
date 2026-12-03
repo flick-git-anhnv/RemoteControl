@@ -279,5 +279,8 @@ dist/
 
 
 
-# Gemini Backups
+# Gemini Backups & Scratch Workspaces
 .gemini_backup*/
+_workspace/
+_workspace_*/
+
