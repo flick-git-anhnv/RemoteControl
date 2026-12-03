@@ -65,7 +65,7 @@ Thiết kế đặc tả kiến trúc UI/UX thế hệ mới v4.0 chi tiết cho
 - next_inputs: `_workspace/02_uiux_designer_v4_blueprint.md` (Mục 1–8 đầy đủ bảng quy hoạch 34 `UserControl`, 7 bản vá + 12 control mới `KztekComponentAvalonia v2.0`, 30 phím tắt, 12 bảng `KzDataGrid`, luồng máy đích, `LicenseStudio`, `Web` & `NOC Wallboard` + 10 chỉ số Design Quality Gate) và 4 tệp ảnh sẵn sàng tại `docs/architecture/assets/fig_ui_01_ccu_unified_workspace_wireframe.png` đến `fig_ui_04_keygen_studio_and_web_portal.png`.
 
 ## Commit
-- Hash: (Đang ghi nhận sau git commit Bước 2.1)
+- Hash: `5cb3663`
 - Đã push: Chưa (commit cục bộ theo chỉ thị điều phối)
 
 ---
