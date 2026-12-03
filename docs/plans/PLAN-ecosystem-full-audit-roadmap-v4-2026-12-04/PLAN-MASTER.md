@@ -42,7 +42,7 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 ### Phase 2: Thiết kế Kiến trúc Thế hệ mới (v4.0) & Đặc tả Đại tu UI/UX cho Từng Loại Ứng dụng
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 2.1 | Thiết kế kiến trúc UI/UX nâng cấp toàn diện cho từng ứng dụng (`CcuUI` Unified Workspace Shell thay cho 21 cửa sổ rời rạc, chuẩn hóa `KztekComponentAvalonia`, UX `ZcuAgent` Banner/Tray, `KeyGen License Studio` GUI, `Web Viewer` UI) | ui-ux-designer | ⬜ | `steps/STEP-2.1-nextgen-ui-ux-specification.md` | - |
+| 2.1 | Thiết kế kiến trúc UI/UX nâng cấp toàn diện cho từng ứng dụng (`CcuUI` Unified Workspace Shell thay cho 21 cửa sổ rời rạc, chuẩn hóa `KztekComponentAvalonia`, UX `ZcuAgent` Banner/Tray, `KeyGen License Studio` GUI, `Web Viewer` UI) | ui-ux-designer | ✅ | `steps/STEP-2.1-nextgen-ui-ux-specification.md` | 2026-12-04 00:56 |
 | 2.2 | Tổng hợp Báo cáo Phân tích Toàn diện Hiện trạng (Ưu điểm / Nhược điểm từng loại ứng dụng) + Thiết kế Kiến trúc Kỹ thuật Nâng cấp v4.0 (Protocol v2 tương thích ngược, Dirty-Rect/WebP/H.264, Multi-session, Linux ARM64 DRM/Wayland & Windows Agent, Relay Server, License v2) | tech-lead | ⬜ | `steps/STEP-2.2-full-audit-synthesis-and-v4-architecture.md` | - |
 
 ### Phase 3: Lập Master Plan Thực thi Chi tiết, Phân bổ Nguồn lực & Phê duyệt Cấp cao
@@ -85,6 +85,7 @@ Không có
 |------|----------|-------|
 | 2026-12-04 | Khởi tạo và kích hoạt (`status: active`) PLAN-MASTER sau khi User xác nhận "ok" | task-planner |
 | 2026-12-04 | Hoàn thành Phase 1 song song (`1.1 ∥ 1.2 ∥ 1.3`): kiểm toán mã nguồn/STRIDE, thực nghiệm UI/UX và đối sánh sản phẩm | senior-developer, ux-ui-reflection, product-manager |
+| 2026-12-04 | Hoàn thành Bước 2.1: đặc tả kiến trúc UI/UX v4.0 cho cả 6 nhóm ứng dụng (`Unified Workspace Shell` 34 `UserControl`, `KztekComponentAvalonia v2.0`, Rule R14, `Target-side UX`, `LicenseStudio`, `Web` & `NOC Wallboard` + 4 ảnh wireframe `.png`) | ui-ux-designer |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
