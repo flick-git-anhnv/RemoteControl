@@ -35,9 +35,9 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 ### Phase 1: Khảo sát & Phân tích Toàn diện Hiện trạng (Ưu/Nhược điểm Đa chiều — `1.1 ∥ 1.2 ∥ 1.3`)
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 1.1 | Kiểm toán sâu mã nguồn, kiến trúc, giao thức TCP/TLS/SSH, hiệu năng, test coverage (117 tests) & bảo mật STRIDE trên cả 5 project + `KeyGen` + `Test*` | senior-developer | ⬜ | `steps/STEP-1.1-deep-code-arch-security-audit.md` | - |
-| 1.2 | `[∥ 1.1]` Khảo sát thực nghiệm toàn bộ 21 cửa sổ/view `CcuUI`, 35+ controls `KztekComponentAvalonia`, UX `ZcuAgent` & `KeyGen` (đối chiếu Rule R14, §20.2 mức dùng `KztekComponentAvalonia`, §20.4 tách `UserControl`, chụp/kiểm chứng UI) | ux-ui-reflection | ⬜ | `steps/STEP-1.2-ux-ui-empirical-audit.md` | - |
-| 1.3 | `[∥ 1.1]` Phân tích danh mục tính năng hiện tại, đối sánh chuẩn thương mại (RustDesk/MeshCentral/AnyDesk) & hệ sinh thái KZTEK iPGS/iLocker; xác lập tính năng đột phá & nhóm ứng dụng mở rộng mới | product-manager | ⬜ | `steps/STEP-1.3-product-benchmark-expansion-discovery.md` | - |
+| 1.1 | Kiểm toán sâu mã nguồn, kiến trúc, giao thức TCP/TLS/SSH, hiệu năng, test coverage (117 tests) & bảo mật STRIDE trên cả 5 project + `KeyGen` + `Test*` | senior-developer | ✅ | `steps/STEP-1.1-deep-code-arch-security-audit.md` | 2026-12-04 00:30 |
+| 1.2 | `[∥ 1.1]` Khảo sát thực nghiệm toàn bộ 21 cửa sổ/view `CcuUI`, 35+ controls `KztekComponentAvalonia`, UX `ZcuAgent` & `KeyGen` (đối chiếu Rule R14, §20.2 mức dùng `KztekComponentAvalonia`, §20.4 tách `UserControl`, chụp/kiểm chứng UI) | ux-ui-reflection | ✅ | `steps/STEP-1.2-ux-ui-empirical-audit.md` | 2026-12-04 00:31 |
+| 1.3 | `[∥ 1.1]` Phân tích danh mục tính năng hiện tại, đối sánh chuẩn thương mại (RustDesk/MeshCentral/AnyDesk) & hệ sinh thái KZTEK iPGS/iLocker; xác lập tính năng đột phá & nhóm ứng dụng mở rộng mới | product-manager | ✅ | `steps/STEP-1.3-product-benchmark-expansion-discovery.md` | 2026-12-04 00:26 |
 
 ### Phase 2: Thiết kế Kiến trúc Thế hệ mới (v4.0) & Đặc tả Đại tu UI/UX cho Từng Loại Ứng dụng
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
@@ -84,6 +84,7 @@ Không có
 | Ngày | Cập nhật | Agent |
 |------|----------|-------|
 | 2026-12-04 | Khởi tạo và kích hoạt (`status: active`) PLAN-MASTER sau khi User xác nhận "ok" | task-planner |
+| 2026-12-04 | Hoàn thành Phase 1 song song (`1.1 ∥ 1.2 ∥ 1.3`): kiểm toán mã nguồn/STRIDE, thực nghiệm UI/UX và đối sánh sản phẩm | senior-developer, ux-ui-reflection, product-manager |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
