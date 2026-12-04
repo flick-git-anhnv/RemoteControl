@@ -43,7 +43,7 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
 | 2.1 | Thiết kế kiến trúc UI/UX nâng cấp toàn diện cho từng ứng dụng (`CcuUI` Unified Workspace Shell thay cho 21 cửa sổ rời rạc, chuẩn hóa `KztekComponentAvalonia`, UX `ZcuAgent` Banner/Tray, `KeyGen License Studio` GUI, `Web Viewer` UI) | ui-ux-designer | ✅ | `steps/STEP-2.1-nextgen-ui-ux-specification.md` | 2026-12-04 00:56 |
-| 2.2 | Tổng hợp Báo cáo Phân tích Toàn diện Hiện trạng (Ưu điểm / Nhược điểm từng loại ứng dụng) + Thiết kế Kiến trúc Kỹ thuật Nâng cấp v4.0 (Protocol v2 tương thích ngược, Dirty-Rect/WebP/H.264, Multi-session, Linux ARM64 DRM/Wayland & Windows Agent, Relay Server, License v2) | tech-lead | ⬜ | `steps/STEP-2.2-full-audit-synthesis-and-v4-architecture.md` | - |
+| 2.2 | Tổng hợp Báo cáo Phân tích Toàn diện Hiện trạng (Ưu điểm / Nhược điểm từng loại ứng dụng) + Thiết kế Kiến trúc Kỹ thuật Nâng cấp v4.0 (Protocol v2 tương thích ngược, Dirty-Rect/WebP/H.264, Multi-session, Linux ARM64 DRM/Wayland & Windows Agent, Relay Server, License v2) | tech-lead | ✅ | `steps/STEP-2.2-full-audit-synthesis-and-v4-architecture.md` | 2026-12-04 07:03 |
 
 ### Phase 3: Lập Master Plan Thực thi Chi tiết, Phân bổ Nguồn lực & Phê duyệt Cấp cao
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
@@ -59,8 +59,8 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 
 ## Artifacts dự kiến (tổng)
 - [ ] `docs/plans/PLAN-ecosystem-full-audit-roadmap-v4-2026-12-04/PLAN-MASTER.md` (+ `.docx` / `.pdf`) và bộ 9 tệp `steps/STEP-*.md`
-- [ ] `docs/architecture/01_Full_System_Audit_Report_v3.8.md` (+ `.docx` / `.pdf`) — Báo cáo Kiểm toán Toàn diện Hiện trạng & Phân tích Ưu/Nhược điểm từng loại ứng dụng (Code, Giao thức, Hiệu năng, STRIDE Security, UI/UX thực nghiệm, Benchmark sản phẩm)
-- [ ] `docs/architecture/02_Architecture_And_UIUX_Blueprint_v4.0.md` (+ `.docx` / `.pdf`) — Đặc tả Kiến trúc Kỹ thuật Thế hệ mới v4.0 & Thiết kế Đại tu UI/UX chuẩn `KztekComponentAvalonia` cho cả 6 nhóm ứng dụng (kèm trọn bộ sơ đồ kiến trúc/luồng dữ liệu/wireframe `.png`)
+- [x] `docs/architecture/01_Full_System_Audit_Report_v3.8.md` (+ `.docx` / `.pdf`) — Báo cáo Kiểm toán Toàn diện Hiện trạng & Phân tích Ưu/Nhược điểm từng loại ứng dụng (Code, Giao thức, Hiệu năng, STRIDE Security, UI/UX thực nghiệm, Benchmark sản phẩm)
+- [x] `docs/architecture/02_Architecture_And_UIUX_Blueprint_v4.0.md` (+ `.docx` / `.pdf`) — Đặc tả Kiến trúc Kỹ thuật Thế hệ mới v4.0 & Thiết kế Đại tu UI/UX chuẩn `KztekComponentAvalonia` cho cả 6 nhóm ứng dụng (kèm trọn bộ sơ đồ kiến trúc/luồng dữ liệu/wireframe `.png`)
 - [ ] `docs/architecture/03_Master_Execution_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Kế hoạch Thực thi Tổng thể & Lộ trình Phát triển Chi tiết theo từng loại ứng dụng (Epics, Tasks, Sprints, Effort, Risk Matrix, Quality Gates & CTO Sign-off)
 - [ ] `docs/architecture/04_DOC_REVIEW_Audit_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Biên bản Thẩm định Độc lập 5 Trục Chất lượng Tài liệu KZTEK (Document Quality Gate)
 
@@ -86,6 +86,7 @@ Không có
 | 2026-12-04 | Khởi tạo và kích hoạt (`status: active`) PLAN-MASTER sau khi User xác nhận "ok" | task-planner |
 | 2026-12-04 | Hoàn thành Phase 1 song song (`1.1 ∥ 1.2 ∥ 1.3`): kiểm toán mã nguồn/STRIDE, thực nghiệm UI/UX và đối sánh sản phẩm | senior-developer, ux-ui-reflection, product-manager |
 | 2026-12-04 | Hoàn thành Bước 2.1: đặc tả kiến trúc UI/UX v4.0 cho cả 6 nhóm ứng dụng (`Unified Workspace Shell` 34 `UserControl`, `KztekComponentAvalonia v2.0`, Rule R14, `Target-side UX`, `LicenseStudio`, `Web` & `NOC Wallboard` + 4 ảnh wireframe `.png`) | ui-ux-designer |
+| 2026-12-04 | Hoàn thành Bước 2.2 (kết thúc Phase 2): xuất bản trọn vẹn `01_Full_System_Audit_Report_v3.8.md` (`105.3 KB`) và `02_Architecture_And_UIUX_Blueprint_v4.0.md` (`103.1 KB`) nhúng đủ 10 sơ đồ `.png` chuẩn Rule R15 | tech-lead |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
