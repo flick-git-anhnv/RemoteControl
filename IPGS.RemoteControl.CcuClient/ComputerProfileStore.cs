@@ -67,6 +67,30 @@ public sealed class ComputerProfileStore : IComputerProfileStore
     {
         lock (_lockObj)
         {
+            var saved = SaveCore(profile);
+            Persist();
+            return saved;
+        }
+    }
+
+    /// <summary>
+    /// Lưu nhiều hồ sơ (cửa sổ "Thêm nhiều máy") — cùng quy tắc gộp như <see cref="Save"/>
+    /// nhưng chỉ ghi <c>profiles.json</c> MỘT lần thay vì mỗi máy một lần.
+    /// </summary>
+    public void SaveMany(IEnumerable<ComputerProfile> profiles)
+    {
+        lock (_lockObj)
+        {
+            foreach (var profile in profiles)
+                SaveCore(profile);
+            Persist();
+        }
+    }
+
+    /// <summary>Gộp/thêm 1 hồ sơ vào bộ nhớ (gọi trong lock, chưa ghi file).</summary>
+    private ComputerProfile SaveCore(ComputerProfile profile)
+    {
+        {
             var existing = _profiles.FirstOrDefault(p => p.Id.Equals(profile.Id, StringComparison.OrdinalIgnoreCase));
             // Chống trùng: profile mới (Id chưa có) nhưng đã có máy cùng Host+Port → gộp vào máy cũ
             // thay vì thêm bản sao (VD: wizard "Cài remote" rồi "Thêm máy tính").
@@ -111,7 +135,6 @@ public sealed class ComputerProfileStore : IComputerProfileStore
                 existing = profile;
             }
 
-            Persist();
             return existing;
         }
     }
@@ -127,6 +150,35 @@ public sealed class ComputerProfileStore : IComputerProfileStore
                 return true;
             }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Sau khi gỡ Remote Agent trên máy đích: xoá token + vân tay TLS đã ghim (agent mới cài lại sẽ có token/chứng chỉ
+    /// mới), GIỮ IP, SSH và cấu hình cài để bấm "Cài remote" lại được ngay. Trả false nếu không có máy này.
+    /// </summary>
+    public bool MarkAgentRemoved(string id)
+    {
+        lock (_lockObj)
+        {
+            var profile = _profiles.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (profile == null) return false;
+            profile.Token = string.Empty;
+            profile.TlsCertFingerprint = null;
+            Persist();
+            return true;
+        }
+    }
+
+    /// <summary>Xoá nhiều máy (xoá hàng loạt) — chỉ ghi <c>profiles.json</c> một lần. Trả về số máy đã xoá.</summary>
+    public int DeleteMany(IEnumerable<string> ids)
+    {
+        var set = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+        lock (_lockObj)
+        {
+            int count = _profiles.RemoveAll(p => set.Contains(p.Id));
+            if (count > 0) Persist();
+            return count;
         }
     }
 

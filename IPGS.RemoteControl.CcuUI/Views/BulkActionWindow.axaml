@@ -39,6 +39,8 @@
             <kz:KzButton x:Name="PART_BtnInstallApp" Content="Cài App (.deb/.sh/.run/.msi/.exe)" Click="OnInstallAppClick" />
             <kz:KzButton x:Name="PART_BtnInstallAgent" Content="Cài / Cập nhật Remote Agent" Click="OnInstallAgentClick" />
             <kz:KzButton x:Name="PART_BtnRestartAgent" Content="Khởi động lại Remote Agent" Click="OnRestartAgentClick" />
+            <kz:KzButton x:Name="PART_BtnUninstallAgent" Content="Gỡ Remote Agent" Classes="kz-danger" Click="OnUninstallAgentClick"
+                         ToolTip.Tip="Gỡ Remote Agent trên các máy đã chọn (giữ máy trong danh sách, xoá token)" />
             <kz:KzButton x:Name="PART_BtnUpdateApp" Content="Update App (thư mục DLL) / Khôi phục" Classes="kz-primary" Click="OnUpdateAppClick" />
             <kz:KzButton x:Name="PART_BtnMountFolder" Content="Mount thư mục share..." Click="OnMountFolderClick" />
           </WrapPanel>

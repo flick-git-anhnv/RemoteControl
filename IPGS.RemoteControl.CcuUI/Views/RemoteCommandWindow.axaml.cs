@@ -358,6 +358,9 @@ namespace IPGS.RemoteControl.CcuUI.Views
             var btnDownload = this.FindControl<Button>("PART_BtnFileDownload");
             if (btnDownload != null) btnDownload.Click += OnFileDownloadClick;
 
+            var btnEdit = this.FindControl<Button>("PART_BtnFileEdit");
+            if (btnEdit != null) btnEdit.Click += OnFileEditClick;
+
             var btnDelete = this.FindControl<Button>("PART_BtnFileDelete");
             if (btnDelete != null) btnDelete.Click += OnFileDeleteClick;
 
@@ -765,6 +768,38 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     : ShellQuote.CombineSftpPath(baseDir, item.Name);
                 _ = LoadDirectoryAsync(targetPath);
             }
+            else if (item != null)
+            {
+                e.Handled = true;
+                OpenEditor(item);
+            }
+        }
+
+        private void OnFileEditClick(object? sender, RoutedEventArgs e)
+        {
+            var grid = this.FindControl<DataGrid>("PART_FileDataGrid");
+            var files = grid?.SelectedItems?.OfType<RemoteFileItem>().Where(i => !i.IsDirectory && !i.IsSymbolicLink).ToList() ?? new();
+            if (files.Count == 0 && grid?.SelectedItem is RemoteFileItem { IsDirectory: false, IsSymbolicLink: false } single)
+                files.Add(single);
+            if (files.Count != 1)
+            {
+                SetStatus(files.Count == 0 ? "Chọn 1 file văn bản để mở/sửa." : "Chỉ mở được 1 file mỗi lần — chọn đúng 1 file.", true);
+                return;
+            }
+            OpenEditor(files[0]);
+        }
+
+        /// <summary>Mở cửa sổ sửa file (kết nối SSH riêng); lưu xong thì làm mới danh sách thư mục đang mở.</summary>
+        private void OpenEditor(RemoteFileItem item)
+        {
+            if (string.IsNullOrWhiteSpace(_sshHost) || string.IsNullOrWhiteSpace(_sshUser))
+            {
+                SetStatus("Thiếu IP hoặc SSH user của máy đích — bổ sung trong \"Thông tin máy tính\".", true);
+                return;
+            }
+            RemoteTextEditorWindow.ShowFor(_sshHost, _sshPort, _sshUser, _sshPassword,
+                ShellQuote.NormalizeSftpPath(item.FullName),
+                () => { if (_sftpClient != null) _ = LoadDirectoryAsync(_currentRemotePath); });
         }
 
         public void OnFileDataGridKeyDown(object? sender, KeyEventArgs e)
@@ -780,6 +815,11 @@ namespace IPGS.RemoteControl.CcuUI.Views
                         ? ShellQuote.NormalizeSftpPath(item.FullName)
                         : ShellQuote.CombineSftpPath(baseDir, item.Name);
                     _ = LoadDirectoryAsync(targetPath);
+                }
+                else if (grid?.SelectedItem is RemoteFileItem file)
+                {
+                    e.Handled = true;
+                    OpenEditor(file);
                 }
             }
             else if (e.Key == Key.Back)

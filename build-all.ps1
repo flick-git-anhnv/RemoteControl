@@ -247,6 +247,73 @@ try {
         $tStep7 = [math]::Round($swStep7.Elapsed.TotalSeconds, 2)
         Write-BuildLog "OK" "[7/7] Goi ban giao hop le: $($required.Count) file bat buoc, $($scriptPairs.Count) script trung nguon, 0 file cam. Tong $($pubFiles.Count) file / $pubMb MB (${tStep7}s)."
         Write-BuildLog "OK" "GOI BAN GIAO: $pubDir  (chep NGUYEN thu muc nay - xem docs\devops\BAN-GIAO.md)"
+
+        # 7d. Goi CCU Linux (linux-x64, self-contained): publish them, nhung agent, kiem tra nghiem ngat nhu goi Windows
+        Write-Host ""
+        $linPub = Join-Path $ScriptDir "IPGS.RemoteControl.CcuUI\bin\publish\linux-x64"
+        Write-BuildLog "INFO" "[7/7] Publish CCU Linux (linux-x64, self-contained) -> $linPub"
+        Reset-OutputDir -Path $linPub
+        $null = Invoke-DotnetStep -StepLabel "7/7 Publish CcuUI linux-x64" -DotnetArgs @(
+            "publish", "IPGS.RemoteControl.CcuUI\IPGS.RemoteControl.CcuUI.csproj",
+            "-c", "Release",
+            "-r", "linux-x64",
+            "--self-contained", "true",
+            "-p:PublishSingleFile=false",
+            "--disable-build-servers",
+            "-p:UseSharedCompilation=false",
+            "-nr:false",
+            "-v:minimal",
+            "-o", $linPub
+        )
+        $linRes = Join-Path $linPub "Resources"
+        Invoke-Robocopy -Source $winOut -Destination (Join-Path $linRes "win-agent\win-x64") -Options $agentExclude
+        Invoke-Robocopy -Source $armOut -Destination (Join-Path $linRes "arm-drm-agent\linux-arm64") -Options $agentExclude
+        Copy-Item -Path (Join-Path $srcScripts "run-ccu.sh") -Destination (Join-Path $linPub "run-ccu.sh") -Force
+
+        $linRequired = @(
+            "IPGS.RemoteControl.CcuUI",
+            "libcoreclr.so",
+            "run-ccu.sh",
+            "Resources\scripts\linux-kiosk\1-install-software.sh",
+            "Resources\scripts\linux-kiosk\2-configure-system.sh",
+            "Resources\scripts\lubuntu-kiosk\1-install-software.sh",
+            "Resources\scripts\lubuntu-kiosk\2-configure-system.sh",
+            "Resources\scripts\windows-agent\install-win-agent.ps1",
+            "Resources\zcu-agent\linux-x64\IPGS.RemoteControl.ZcuAgent",
+            "Resources\dotnet-runtime\dotnet-runtime-8.0-linux-x64.tar.gz",
+            "Resources\win-agent\win-x64\IPGS.RemoteControl.WinAgent.exe",
+            "Resources\win-agent\win-x64\coreclr.dll",
+            "Resources\arm-drm-agent\linux-arm64\IPGS.RemoteControl.ArmDrmAgent",
+            "Resources\arm-drm-agent\linux-arm64\libcoreclr.so"
+        )
+        $linMissing = @($linRequired | Where-Object { -not (Test-Path (Join-Path $linPub $_)) })
+        if ($linMissing.Count -gt 0) {
+            throw "[7/7] Goi CCU Linux THIEU file: $($linMissing -join ', ')"
+        }
+
+        $linPairs = @()
+        foreach ($sub in @("linux-kiosk", "lubuntu-kiosk")) {
+            foreach ($f in Get-ChildItem -Path (Join-Path $srcScripts $sub) -File) {
+                $linPairs += ,@($f.FullName, (Join-Path $linRes "scripts\$sub\$($f.Name)"))
+            }
+        }
+        $linPairs += ,@((Join-Path $srcScripts "windows-agent\install-win-agent.ps1"), (Join-Path $linRes "scripts\windows-agent\install-win-agent.ps1"))
+        $linPairs += ,@((Join-Path $srcScripts "run-ccu.sh"), (Join-Path $linPub "run-ccu.sh"))
+        $linStale = @($linPairs | Where-Object { -not (Test-Path $_[1]) -or (Get-FileSha256 $_[0]) -ne (Get-FileSha256 $_[1]) } | ForEach-Object { $_[1] })
+        if ($linStale.Count -gt 0) {
+            throw "[7/7] Script trong goi CCU Linux KHAC script nguon: $($linStale -join ', ')"
+        }
+
+        $linForbidden = @(Get-ChildItem -Path (Join-Path $linRes "zcu-agent") -Recurse -File | Where-Object { $_.Name -like "libhost*" -or $_.Name -like "libclr*" })
+        $linForbidden += @(Get-ChildItem -Path $linPub -Recurse -File | Where-Object { $_.Name -like "*.pfx" -or $_.Name -eq "agent.log" })
+        if ($linForbidden.Count -gt 0) {
+            throw "[7/7] Goi CCU Linux chua file cam: $(($linForbidden | ForEach-Object { $_.FullName }) -join ', ')"
+        }
+
+        $linFiles = @(Get-ChildItem -Path $linPub -Recurse -File)
+        $linMb = [math]::Round((($linFiles | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
+        Write-BuildLog "OK" "[7/7] Goi CCU Linux hop le: $($linRequired.Count) file bat buoc, $($linPairs.Count) script trung nguon, 0 file cam. Tong $($linFiles.Count) file / $linMb MB."
+        Write-BuildLog "OK" "GOI BAN GIAO CCU LINUX: $linPub  (chep NGUYEN thu muc nay sang may Linux, chay: bash ./run-ccu.sh)"
     } else {
         Write-BuildLog "INFO" "[7/7] Bo qua dong goi ban giao (chi chay voi -Release)."
     }

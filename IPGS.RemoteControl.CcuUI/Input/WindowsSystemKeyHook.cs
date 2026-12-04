@@ -84,6 +84,13 @@ internal sealed class WindowsSystemKeyHook : IDisposable
     private bool _lWinDown;
     private bool _rWinDown;
 
+    public bool IsHookInstalled => _hookId != IntPtr.Zero && !_disposed;
+
+    public IntPtr HostWindowHandle { get; set; }
+
+    internal static bool IsForegroundWindowMatch(IntPtr hostHwnd, IntPtr foregroundHwnd) =>
+        hostHwnd == IntPtr.Zero || hostHwnd == foregroundHwnd;
+
     public bool IsCapturing
     {
         get => _isCapturing;
@@ -92,12 +99,15 @@ internal sealed class WindowsSystemKeyHook : IDisposable
             if (_isCapturing == value) return;
             _isCapturing = value;
             if (!value)
-            {
-                _lWinDown = false;
-                _rWinDown = false;
-                _interceptedComboVks.Clear();
-            }
+                ResetHeldKeyState();
         }
+    }
+
+    private void ResetHeldKeyState()
+    {
+        _lWinDown = false;
+        _rWinDown = false;
+        _interceptedComboVks.Clear();
     }
 
     public WindowsSystemKeyHook(Action<Key, PhysicalKey, bool> onInterceptedKey, bool installHook = true)
@@ -111,6 +121,8 @@ internal sealed class WindowsSystemKeyHook : IDisposable
             using var curModule = curProcess.MainModule;
             IntPtr hMod = curModule is not null ? GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
             _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, hMod, 0);
+            if (_hookId == IntPtr.Zero && hMod != IntPtr.Zero)
+                _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, IntPtr.Zero, 0);
         }
     }
 
@@ -118,6 +130,12 @@ internal sealed class WindowsSystemKeyHook : IDisposable
     {
         if (nCode >= 0 && _isCapturing && !_disposed)
         {
+            if (HostWindowHandle != IntPtr.Zero && !IsForegroundWindowMatch(HostWindowHandle, GetForegroundWindow()))
+            {
+                ResetHeldKeyState();
+                return CallNextHookEx(_hookId, nCode, wParam, lParam);
+            }
+
             int msg = wParam.ToInt32();
             bool isKeyMsg = msg is WM_KEYDOWN or WM_KEYUP or WM_SYSKEYDOWN or WM_SYSKEYUP;
             if (isKeyMsg)
@@ -335,4 +353,7 @@ internal sealed class WindowsSystemKeyHook : IDisposable
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 }

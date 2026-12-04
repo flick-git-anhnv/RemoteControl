@@ -49,8 +49,8 @@ public partial class ConnectionEntryWindow : Window
         };
 
         // Toolbar buttons
-        if (this.FindControl<KzButton>("PART_BtnScanNetwork") is { } btnScan)
-            btnScan.Click += OnScanNetworkClick;
+        if (this.FindControl<KzButton>("PART_BtnBulkAdd") is { } btnBulkAdd)
+            btnBulkAdd.Click += OnBulkAddClick;
 
         if (this.FindControl<KzButton>("PART_BtnMultiRemote") is { } btnMulti)
             btnMulti.Click += OnMultiRemoteClick;
@@ -136,6 +136,9 @@ public partial class ConnectionEntryWindow : Window
         {
             emptyState.IsVisible = resultList.Count == 0;
         }
+
+        // Danh sách hiển thị vừa đổi (tìm kiếm, đổi tab, thêm/xoá máy) → đếm lại theo danh sách mới.
+        UpdateSelectionSummary();
 
         // L7: hủy batch probe cũ trước khi chạy batch mới — batch cũ hoàn thành muộn
         // không được ghi đè trạng thái bằng kết quả lỗi thời.
@@ -372,36 +375,68 @@ public partial class ConnectionEntryWindow : Window
         StartRemoteControl(host, port, token, null, null, recordConnection: save);
     }
 
-    private void OnScanNetworkClick(object? sender, RoutedEventArgs e)
+    private async void OnBulkAddClick(object? sender, RoutedEventArgs e)
     {
-        var dlg = new NetworkScanWindow();
-        dlg.Closed += (_, _) => RefreshList();
-        dlg.Show();
+        var dlg = new BulkAddComputersWindow();
+        await dlg.ShowDialog(this);
+        if (dlg.AddedCount > 0) RefreshList();
+    }
+
+    // true khi code đang tự đồng bộ ô "Chọn tất cả" — bỏ qua IsCheckedChanged do chính mình gây ra
+    // (nếu không, bỏ tick 1 máy → ô "Chọn tất cả" về false → bỏ chọn luôn mọi máy).
+    private bool _syncingSelectAll;
+
+    /// <summary>
+    /// Đếm số máy đang tick trong danh sách ĐANG HIỂN THỊ và cho biết đã tick hết chưa (để đồng bộ ô "Chọn tất cả").
+    /// Máy bị lọc ẩn (tìm kiếm / tab Gần đây) không được tính — thao tác hàng loạt cũng chỉ lấy máy đang hiển thị.
+    /// </summary>
+    internal static (int Count, bool AllSelected) ComputeSelectionSummary(IEnumerable<ComputerProfile>? shownProfiles)
+    {
+        if (shownProfiles is null) return (0, false);
+        int total = 0, count = 0;
+        foreach (var p in shownProfiles)
+        {
+            total++;
+            if (p.IsSelected) count++;
+        }
+        return (count, total > 0 && count == total);
     }
 
     private void OnSelectionChanged(object? sender, RoutedEventArgs e)
     {
-        var listBox = this.FindControl<ListBox>("PART_ComputerListBox");
-        if (listBox?.ItemsSource is IEnumerable<ComputerProfile> items)
+        // IsCheckedChanged của CheckBox trong dòng chạy TRƯỚC khi binding TwoWay ghi IsChecked về ComputerProfile.IsSelected
+        // → đếm ngay sẽ ra số của lần tick trước (tick: không hiện; bỏ tick: hiện "Đã chọn 1").
+        // Đẩy việc đếm sang lượt dispatcher kế tiếp, lúc binding đã ghi xong.
+        Dispatcher.UIThread.Post(UpdateSelectionSummary);
+    }
+
+    private void UpdateSelectionSummary()
+    {
+        var shown = this.FindControl<ListBox>("PART_ComputerListBox")?.ItemsSource as IEnumerable<ComputerProfile>;
+        var (count, allSelected) = ComputeSelectionSummary(shown);
+
+        var bulkBar = this.FindControl<Border>("PART_BulkActionBar");
+        var bulkText = this.FindControl<TextBlock>("PART_BulkActionText");
+        if (bulkBar != null) bulkBar.IsVisible = count > 0;
+        if (bulkText != null) bulkText.Text = $"Đã chọn {count} máy tính";
+
+        if (this.FindControl<CheckBox>("PART_SelectAll") is { } selectAll && selectAll.IsChecked != allSelected)
         {
-            int count = items.Count(p => p.IsSelected);
-            var bulkBar = this.FindControl<Border>("PART_BulkActionBar");
-            var bulkText = this.FindControl<TextBlock>("PART_BulkActionText");
-            
-            if (bulkBar != null) bulkBar.IsVisible = count > 0;
-            if (bulkText != null) bulkText.Text = $"Đã chọn {count} máy tính";
+            _syncingSelectAll = true;
+            try { selectAll.IsChecked = allSelected; }
+            finally { _syncingSelectAll = false; }
         }
     }
 
     private void OnSelectAllChanged(object? sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox cb) return;
+        if (_syncingSelectAll || sender is not CheckBox cb) return;
         bool value = cb.IsChecked == true;
         if (this.FindControl<ListBox>("PART_ComputerListBox")?.ItemsSource is IEnumerable<ComputerProfile> items)
         {
             foreach (var p in items) p.IsSelected = value;
         }
-        OnSelectionChanged(null, e);
+        UpdateSelectionSummary();
     }
 
     public async void OnItemRestartAgentClick(object? sender, RoutedEventArgs e)
@@ -435,6 +470,50 @@ public partial class ConnectionEntryWindow : Window
         await w.ShowDialog(this);
     }
 
+    public async void OnItemUninstallAgentClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { Tag: ComputerProfile profile } ctl) return;
+
+        bool ok = await ConfirmDialog.ShowAsync(this, "Gỡ remote",
+            $"Gỡ Remote Agent trên \"{profile.DisplayName}\" ({profile.Host})?\n\n" +
+            ZcuRemoteInstallerService.UninstallScopeDescription + "\n\n" +
+            "Máy vẫn giữ trong danh sách (IP, SSH) nhưng bị xoá token — muốn dùng lại thì bấm \"Cài remote\".",
+            "Gỡ remote");
+        if (!ok) return;
+
+        ctl.IsEnabled = false;
+        string title, text;
+        KzMessageBoxKind kind;
+        try
+        {
+            var result = await new ZcuRemoteInstallerService().UninstallAgentAsync(new SshInstallerOptions
+            {
+                Host = profile.Host,
+                SshPort = profile.SshPort > 0 ? profile.SshPort : 22,
+                Username = profile.SshUsername ?? "",
+                Password = profile.SshPassword ?? "",
+                AgentPort = profile.Port > 0 ? profile.Port : 17600
+            });
+            _store.MarkAgentRemoved(profile.Id);
+            title = result.AgentPortStillOpen ? "Đã gỡ — cần kiểm tra" : "Đã gỡ remote";
+            kind = result.AgentPortStillOpen ? KzMessageBoxKind.Warning : KzMessageBoxKind.Success;
+            text = $"{profile.DisplayName} ({profile.Host}):\n{result.Log}";
+        }
+        catch (Exception ex)
+        {
+            title = "Gỡ remote thất bại";
+            kind = KzMessageBoxKind.Error;
+            text = $"Không gỡ được Remote Agent trên {profile.DisplayName} ({profile.Host}):\n{ex.Message}";
+        }
+        finally
+        {
+            ctl.IsEnabled = true;
+        }
+
+        RefreshList();
+        await KzMessageBox.ShowAsync(this, title, text, KzMessageBoxButtons.Ok, kind);
+    }
+
     private void OnBulkActionClick(object? sender, RoutedEventArgs e)
     {
         var listBox = this.FindControl<ListBox>("PART_ComputerListBox");
@@ -447,6 +526,30 @@ public partial class ConnectionEntryWindow : Window
                 bulkWin.Show();
             }
         }
+    }
+
+    private async void OnBulkDeleteClick(object? sender, RoutedEventArgs e)
+    {
+        // Chỉ máy đang hiển thị và đã tick (máy bị lọc ẩn không bị xoá — như đếm "Đã chọn N máy").
+        var shown = this.FindControl<ListBox>("PART_ComputerListBox")?.ItemsSource as IEnumerable<ComputerProfile>;
+        var selected = shown?.Where(p => p.IsSelected).ToList() ?? new List<ComputerProfile>();
+        if (selected.Count == 0) return;
+
+        bool ok = await ConfirmDialog.ShowAsync(this, "Xóa nhiều máy", BuildBulkDeleteMessage(selected), $"Xóa {selected.Count} máy");
+        if (!ok) return;
+
+        _store.DeleteMany(selected.Select(p => p.Id));
+        RefreshList();
+    }
+
+    /// <summary>Nội dung hộp xác nhận xoá hàng loạt: liệt kê tối đa <paramref name="maxListed"/> máy, còn lại ghi "… và N máy khác".</summary>
+    internal static string BuildBulkDeleteMessage(IReadOnlyList<ComputerProfile> selected, int maxListed = 10)
+    {
+        var lines = selected.Take(maxListed).Select(p => $"• {p.DisplayName} ({p.Host})");
+        string more = selected.Count > maxListed ? $"\n… và {selected.Count - maxListed} máy khác" : "";
+        return $"Xóa {selected.Count} máy sau khỏi danh sách?\n\n{string.Join("\n", lines)}{more}\n\n" +
+               "Token, thông tin SSH và cấu hình cài đặt đã lưu của các máy này sẽ mất. " +
+               "Remote Agent trên máy đích KHÔNG bị gỡ.";
     }
 
     /// <summary>

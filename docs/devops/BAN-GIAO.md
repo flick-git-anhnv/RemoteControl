@@ -8,6 +8,7 @@ Có 2 gói bàn giao:
 | Gói | Dùng ở đâu | Thư mục bàn giao | Dung lượng |
 |---|---|---|---|
 | **A. Bản PC điều khiển (CCU)** | Máy Windows của người vận hành (remote, cài remote, thiết lập kiosk, cấu hình mạng…) | `IPGS.RemoteControl.CcuUI\bin\publish\win-x64\` | ~340–350 MB |
+| **A2. Bản PC điều khiển cho Linux (CCU linux-x64)** | Máy Ubuntu/Lubuntu x64 của người vận hành (cùng chức năng gói A) | `IPGS.RemoteControl.CcuUI\bin\publish\linux-x64\` | ~310–320 MB |
 | **B. Bộ cài máy đích Windows (KztekWinSetup)** | Chạy 1 lần trên máy Windows cần được remote (cài SSH + WinAgent) — chép USB | `publish\KztekWinSetup\` | ~85–90 MB |
 
 Máy đích **Ubuntu / Lubuntu (x64)** và **board ARM64 DRM** KHÔNG có gói riêng: cài từ bản PC (nút "Cài remote" / "Thiết lập Kiosk") bằng tài nguyên nhúng trong `Resources\` của gói A.
@@ -72,6 +73,28 @@ Nội dung gói (bước 7/7 đã tự kiểm tra):
 1. Mở app → danh sách máy (trống là bình thường) → thêm 1 máy → Remote được.
 2. Thiết lập Kiosk → Deploy: nhật ký phải có dòng `📁 Bộ script: ...\Resources\scripts\linux-kiosk` (hoặc `lubuntu-kiosk`) **nằm trong thư mục app vừa chép**.
 3. "Cài remote" thử 1 máy đích mỗi loại sẽ dùng (Ubuntu/Lubuntu, Windows, ARM64).
+
+---
+
+## A2. Bản PC điều khiển cho Linux (CCU `linux-x64`)
+
+`.\build-all.bat -Release` (A1) **tự tạo thêm** gói Linux sau gói Windows (cùng bước 7/7), gói Windows `win-x64` giữ nguyên:
+
+- Publish `CcuUI` `linux-x64` **self-contained** (`PublishSingleFile=false`) → `IPGS.RemoteControl.CcuUI\bin\publish\linux-x64\` — máy Linux **không cần cài .NET**.
+- Nhúng `Resources\win-agent\win-x64` + `Resources\arm-drm-agent\linux-arm64` (bỏ `*.pdb`, `agent-tls.pfx`, `agent.log`), chép `scripts\run-ccu.sh` vào gốc gói.
+- Tự kiểm tra: đủ file bắt buộc (`IPGS.RemoteControl.CcuUI`, `libcoreclr.so`, `run-ccu.sh`, script kiosk/windows-agent, `zcu-agent`, 3 agent, `dotnet-runtime-8.0-linux-x64.tar.gz`) · script trùng SHA256 với nguồn · không có `libhost*`/`libclr*` trong `zcu-agent`, không có `*.pfx`, `agent.log`.
+
+Thành công khi cuối log có dòng `GOI BAN GIAO CCU LINUX: ...\bin\publish\linux-x64`.
+
+### Chép và chạy trên máy Linux
+
+1. Xoá bản cũ, chép **nguyên** thư mục `linux-x64\` sang máy Linux (USB/scp/ZIP, VD `~/KZTEK/RemoteControl/`).
+2. Mở terminal trong thư mục đó và chạy:
+   ```
+   bash ./run-ccu.sh
+   ```
+   `run-ccu.sh` tự `chmod +x` cho `IPGS.RemoteControl.CcuUI` (phòng khi USB/ZIP làm mất quyền thực thi) rồi khởi chạy app.
+3. Cần môi trường đồ hoạ (X11/Wayland). Danh sách máy lưu ở `~/.config/iPGS/RemoteControl/profiles.json`; mật khẩu SSH/token **không** mang từ máy Windows sang (DPAPI chỉ có trên Windows) — nhập lại trên máy Linux.
 
 ---
 

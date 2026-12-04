@@ -163,6 +163,7 @@ public partial class MultiRemoteWindow : Window
                     var match = _sessions.FirstOrDefault(s => ReferenceEquals(s.TabItem, selectedTab));
                     if (match != null)
                         SetFocusedSession(match);
+                    FocusActiveRemoteControl();
                 }
             };
         }
@@ -170,6 +171,7 @@ public partial class MultiRemoteWindow : Window
         // Tunnel handler để F11 / Ctrl+B / Esc hoạt động ngay cả khi RemoteScreenControl đang giữ focus.
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
 
+        Activated += OnWindowActivated;
         Closed += OnWindowClosed;
         RefreshSidebar();
     }
@@ -274,6 +276,7 @@ public partial class MultiRemoteWindow : Window
             Padding = new Thickness(6, 2),
             FontSize = 12,
             Cursor = new Cursor(StandardCursorType.Hand),
+            Focusable = false,
             VerticalAlignment = VerticalAlignment.Center
         };
         zoomButton.Classes.Add("cell-btn");
@@ -287,6 +290,7 @@ public partial class MultiRemoteWindow : Window
             FontSize = 12,
             FontWeight = FontWeight.Bold,
             Cursor = new Cursor(StandardCursorType.Hand),
+            Focusable = false,
             VerticalAlignment = VerticalAlignment.Center
         };
         reconnectButton.Classes.Add("cell-btn");
@@ -299,6 +303,7 @@ public partial class MultiRemoteWindow : Window
             Padding = new Thickness(6, 2),
             FontSize = 11,
             Cursor = new Cursor(StandardCursorType.Hand),
+            Focusable = false,
             VerticalAlignment = VerticalAlignment.Center
         };
         closeButton.Classes.Add("cell-btn");
@@ -511,8 +516,55 @@ public partial class MultiRemoteWindow : Window
         else
         {
             session.ContainerCell.BringIntoView();
-            session.Control.Focus();
         }
+        FocusActiveRemoteControl();
+    }
+
+    private void OnWindowActivated(object? sender, EventArgs e) => FocusActiveRemoteControl();
+
+    internal static bool ShouldAutoFocusRemoteControl(
+        bool isClosed,
+        bool isWindowActive,
+        bool hasTarget,
+        bool isTargetDisposed,
+        bool isTextInputFocused)
+        => !isClosed && isWindowActive && hasTarget && !isTargetDisposed && !isTextInputFocused;
+
+    private bool IsActiveTextInputFocused()
+        => FocusManager?.GetFocusedElement() is TextBox { IsEffectivelyVisible: true };
+
+    private void FocusActiveRemoteControl()
+    {
+        RemoteSessionItem? target = _isTabViewMode
+            ? _sessions.FirstOrDefault(s =>
+                this.FindControl<TabControl>("PART_TabControl")?.SelectedItem is TabItem tab &&
+                ReferenceEquals(s.TabItem, tab))
+            : (_focusedSession ?? _sessions.FirstOrDefault());
+
+        if (!ShouldAutoFocusRemoteControl(
+                _isClosed,
+                IsActive,
+                target != null,
+                target?.IsDisposed ?? true,
+                IsActiveTextInputFocused()))
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ShouldAutoFocusRemoteControl(
+                    _isClosed,
+                    IsActive,
+                    target != null && _sessions.Contains(target),
+                    target?.IsDisposed ?? true,
+                    IsActiveTextInputFocused()))
+            {
+                return;
+            }
+            if (target!.Control.IsEffectivelyVisible)
+                target.Control.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     private void SetFocusedSession(RemoteSessionItem session)
@@ -871,6 +923,7 @@ public partial class MultiRemoteWindow : Window
             sidebar.IsVisible = _isSidebarVisible;
         if (this.FindControl<KzButton>("PART_BtnToggleSidebar") is { } btn)
             btn.Classes.Set("kz-primary", _isSidebarVisible);
+        FocusActiveRemoteControl();
     }
 
     private void ToggleFullscreen()
@@ -884,6 +937,7 @@ public partial class MultiRemoteWindow : Window
             btnFullscreen.Classes.Set("kz-primary", _isFullscreen);
 
         WindowState = _isFullscreen ? WindowState.FullScreen : WindowState.Maximized;
+        FocusActiveRemoteControl();
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -1036,6 +1090,7 @@ public partial class MultiRemoteWindow : Window
                         Padding = new Thickness(4, 0),
                         FontSize = 11,
                         Cursor = new Cursor(StandardCursorType.Hand),
+                        Focusable = false,
                         VerticalAlignment = VerticalAlignment.Center
                     };
                     tabClose.Classes.Add("cell-btn");
@@ -1082,6 +1137,9 @@ public partial class MultiRemoteWindow : Window
         {
             _suppressTabSelectionChanged = false;
         }
+
+        if (_sessions.Count > 0)
+            FocusActiveRemoteControl();
     }
 
     private void SetSidebarFilter(SidebarFilter filter)
@@ -1095,6 +1153,7 @@ public partial class MultiRemoteWindow : Window
             btnIdle.Classes.Set("kz-primary", filter == SidebarFilter.Idle);
 
         RefreshSidebar();
+        FocusActiveRemoteControl();
     }
 
     internal static bool MatchesSidebarFilter(
@@ -1282,6 +1341,7 @@ public partial class MultiRemoteWindow : Window
             FontSize = 11,
             FontWeight = FontWeight.SemiBold,
             Cursor = new Cursor(StandardCursorType.Hand),
+            Focusable = false,
             VerticalAlignment = VerticalAlignment.Center
         };
         actionBtn.Classes.Add("sidebar-action");
@@ -1398,6 +1458,7 @@ public partial class MultiRemoteWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _isClosed = true;
+        Activated -= OnWindowActivated;
         CloseAllSessions();
     }
 }

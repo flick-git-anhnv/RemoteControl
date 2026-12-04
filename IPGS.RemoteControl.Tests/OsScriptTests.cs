@@ -277,6 +277,64 @@ public class LubuntuTargetTests
         Assert.Contains("rc.xml", cfg);
         Assert.Contains(".config/autostart", cfg);
     }
+
+    [Fact]
+    public void LubuntuKioskScripts_ApplyPanelAndDesktopIconsImmediately_WithUserSessionAndSystemdScope()
+    {
+        var inst = Scripts.Read("lubuntu-kiosk/1-install-software.sh");
+        Assert.Contains("systemd-run --user --scope", inst);
+        Assert.Contains("lxqt-panel", inst);
+        Assert.Contains("pcmanfm-qt --desktop --profile=lxqt", inst);
+        Assert.Contains("pgrep -u \"$_uid\" -x lxqt-session", inst);
+        Assert.DoesNotContain("pgrep -x Xorg", inst);
+        Assert.Contains("/proc/$p/cmdline", inst);
+        Assert.Contains("XDG_CONFIG_DIRS", inst);
+        Assert.Contains("XDG_MENU_PREFIX", inst);
+    }
+
+    [Fact]
+    public void LubuntuKioskScripts_ReloadsOpenboxAndGlobalKeysDaemonSafely_Without15CharCommBug()
+    {
+        var cfg = Scripts.Read("lubuntu-kiosk/2-configure-system.sh");
+        Assert.Contains("openbox --reconfigure", cfg);
+        Assert.Contains("^lxqt-globalkeys", cfg);
+        Assert.Contains("/proc/$p/cmdline", cfg);
+        Assert.Contains("lxqt-globalkeysd", cfg);
+        Assert.Contains("systemd-run --user --scope", cfg);
+        Assert.Contains("XDG_CONFIG_DIRS", cfg);
+        Assert.Contains("XDG_MENU_PREFIX", cfg);
+        // Linux /proc/<pid>/comm cắt 15 ký tự ("lxqt-globalkeys"), nên -x lxqt-globalkeysd luôn trượt.
+        Assert.DoesNotContain("-x lxqt-globalkeysd", cfg);
+        Assert.DoesNotContain("lxqt-globalkeyshortcutsd", cfg);
+    }
+
+    [Fact]
+    public void LubuntuKioskScripts_SupportSkipEnvVars_AndVerifyLxqtPanelWithLfOnly()
+    {
+        var inst = Scripts.Read("lubuntu-kiosk/1-install-software.sh");
+        Assert.Contains("SKIP_PANEL", inst);
+        Assert.Contains("SKIP_DESKTOP_ICONS", inst);
+        Assert.Contains("SKIP_UNCLUTTER", inst);
+        Assert.Contains("pgrep -u \"$_uid\" -x lxqt-panel", inst);
+
+        var cfg = Scripts.Read("lubuntu-kiosk/2-configure-system.sh");
+        Assert.Contains("SKIP_SLEEP", cfg);
+        Assert.Contains("SKIP_LOCK_DESKTOP", cfg);
+        Assert.Contains("SKIP_AUTOLOGIN", cfg);
+        Assert.Contains("SKIP_LOCKDOWN", cfg);
+        Assert.Contains("SKIP_FIREWALL", cfg);
+        Assert.Contains("chattr +i \"$OB_RC\"", cfg);
+
+        foreach (string name in new[] { "1-install-software.sh", "2-configure-system.sh" })
+        {
+            foreach (string root in new[] { Scripts.Root, Scripts.Bundled })
+            {
+                byte[] bytes = File.ReadAllBytes(Path.Combine(root, "lubuntu-kiosk", name));
+                Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, $"{name} có BOM");
+                Assert.False(bytes.Contains((byte)'\r'), $"{name} chứa CRLF");
+            }
+        }
+    }
 }
 
 /// <summary>

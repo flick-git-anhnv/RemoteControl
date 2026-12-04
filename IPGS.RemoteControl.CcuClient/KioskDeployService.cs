@@ -24,6 +24,67 @@ namespace IPGS.RemoteControl.CcuClient
         SoftwareOnly
     }
 
+    public enum DisplayRotation
+    {
+        Normal,
+        Right,
+        Left,
+        Inverted
+    }
+
+    public sealed record DisplayOutputProbeItem(
+        string Name,
+        bool IsPrimary,
+        string? CurrentRotation);
+
+    public sealed record DisplayProbeResult(
+        IReadOnlyList<DisplayOutputProbeItem> Outputs,
+        string? ConfiguredOutput,
+        string? ConfiguredRotation,
+        bool HasTouchCalibration,
+        DisplayRotation? ProbedTouchRotation = null);
+
+    public sealed class DisplayConfigOptions
+    {
+        public string Host { get; set; } = string.Empty;
+        public int SshPort { get; set; } = 22;
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string SudoPassword { get; set; } = string.Empty;
+        public string OutputName { get; set; } = string.Empty;
+        public DisplayRotation Rotation { get; set; } = DisplayRotation.Normal;
+        public DisplayRotation? TouchRotation { get; set; }
+        public bool PersistXorgMonitor { get; set; } = true;
+        public bool RotateTouchscreen { get; set; } = true;
+        public bool ApplyRuntimeXrandr { get; set; } = true;
+        public bool ResetToDefault { get; set; } = false;
+        public KioskTargetOs TargetOs { get; set; } = KioskTargetOs.Unknown;
+    }
+
+    /// <summary>
+    /// Trạng thái thực tế của các tùy chọn Kiosk trên máy đích (null = không đọc được / không áp dụng).
+    /// </summary>
+    public sealed class KioskMachineProbeResult
+    {
+        public bool? HideTopBar { get; set; }
+        public bool? DisableDesktopIcons { get; set; }
+        public bool? InstallUnclutter { get; set; }
+        public bool? BlockSleep { get; set; }
+        public bool? EnableAutologin { get; set; }
+        public bool? LockSingleWorkspace { get; set; }
+        public bool? LockdownShell { get; set; }
+        public bool? EnableFirewall { get; set; }
+
+        // GNOME / Windows specific
+        public bool? HideActivities { get; set; }
+        public bool? HideWorkspaceSwitcher { get; set; }
+        public bool? HideDash { get; set; }
+        public bool? DisableUbuntuDock { get; set; }
+        public bool? HideVirtualKeyboard { get; set; }
+        public bool? DisableHotCorner { get; set; }
+        public bool? SkipInitialSetup { get; set; }
+    }
+
     public class KioskDeployOptions
     {
         public DeployScope Scope { get; set; } = DeployScope.All;
@@ -130,6 +191,16 @@ namespace IPGS.RemoteControl.CcuClient
         /// nên mặc định luôn true cho cả 2 nút.</summary>
         public bool RunConfigureSystem { get; set; } = true;
 
+        // Diff-only Deploy: bỏ qua từng mục không đổi so với trạng thái probe hiện tại
+        public bool SkipPanel { get; set; } = false;
+        public bool SkipDesktopIcons { get; set; } = false;
+        public bool SkipUnclutter { get; set; } = false;
+        public bool SkipSleep { get; set; } = false;
+        public bool SkipLockDesktop { get; set; } = false;
+        public bool SkipAutologin { get; set; } = false;
+        public bool SkipLockdown { get; set; } = false;
+        public bool SkipFirewall { get; set; } = false;
+
         public string? ScriptsSourceDir { get; set; }
 
     }
@@ -164,6 +235,48 @@ namespace IPGS.RemoteControl.CcuClient
                 {
                     _logger?.LogError(ex, "Lỗi kết nối SSH đến {Host}:{Port}", options.Host, options.SshPort);
                     return false;
+                }
+            }, cancellationToken);
+        }
+
+        internal static string BuildWindowsRebootCommand() => "shutdown /r /t 1 /f";
+
+        internal static string BuildLinuxRebootCommand(string? sudoPass)
+        {
+            const string innerReboot = "nohup sh -c 'sleep 1; PATH=\"$PATH:/sbin:/usr/sbin\" reboot' >/dev/null 2>&1 </dev/null &";
+            return string.IsNullOrEmpty(sudoPass)
+                ? $"if [ \"$(id -u)\" -eq 0 ]; then {innerReboot} else sudo -n sh -c 'nohup sh -c \"sleep 1; PATH=\\\"$PATH:/sbin:/usr/sbin\\\" reboot\" >/dev/null 2>&1 </dev/null &'; fi"
+                : $"if [ \"$(id -u)\" -eq 0 ]; then {innerReboot} else printf '%s\\n' {ShellQuote.Quote(sudoPass)} | sudo -S -p '' sh -c 'nohup sh -c \"sleep 1; PATH=\\\"$PATH:/sbin:/usr/sbin\\\" reboot\" >/dev/null 2>&1 </dev/null &'; fi";
+        }
+
+        public Task RebootTargetAsync(KioskDeployOptions options, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                var log = onLog ?? (_ => { });
+                log($"→ Đang gửi lệnh khởi động lại tới {options.Host}...");
+                using var ssh = SshClientFactory.CreateSsh(options.Host, options.SshPort, options.Username, options.Password);
+                ssh.Connect();
+                try
+                {
+                    if (options.IsWindows || options.TargetOs == KioskTargetOs.Windows)
+                    {
+                        RunCommand(ssh, BuildWindowsRebootCommand(), log, silent: false, throwOnError: true,
+                            errorContext: "Khởi động lại Windows");
+                    }
+                    else
+                    {
+                        string sudoPass = string.IsNullOrEmpty(options.SudoPassword) ? options.Password : options.SudoPassword;
+                        RunCommand(ssh, BuildLinuxRebootCommand(sudoPass), log, silent: false, throwOnError: true,
+                            errorContext: "Khởi động lại thiết bị Linux");
+                    }
+
+                    log("✓ Đã gửi lệnh khởi động lại thiết bị.");
+                }
+                finally
+                {
+                    if (ssh.IsConnected)
+                        ssh.Disconnect();
                 }
             }, cancellationToken);
         }
@@ -211,6 +324,12 @@ namespace IPGS.RemoteControl.CcuClient
             return Task.Run(() =>
             {
                 void Log(string msg) => onLog?.Invoke(msg);
+
+                if (!options.RunInstallSoftware && !options.RunConfigureSystem)
+                {
+                    Log("→ Không có thay đổi nào cần deploy — bỏ qua.");
+                    return;
+                }
 
                 // F28: ScriptsSourceDir do caller truyền tay (VD test) LUÔN ưu tiên, bất kể
                 // OS — chỉ tự resolve theo IsLubuntu khi không có override.
@@ -325,7 +444,8 @@ namespace IPGS.RemoteControl.CcuClient
                     DeployScope.SoftwareOnly => "software",
                     _ => "all"
                 };
-                string envCmd = $"env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus KIOSK_SUDO_PASS={ShellQuote.Quote(options.SudoPassword)} DEPLOY_SCOPE={scopeStr} GEXT_OFFLINE_DIR=$HOME/gnome-ext-offline KIOSK_DEB_OFFLINE_DIR=$HOME/kiosk-deb-offline";
+                string skipEnv = BuildSkipEnvVars(options);
+                string envCmd = $"env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus KIOSK_SUDO_PASS={ShellQuote.Quote(options.SudoPassword)} DEPLOY_SCOPE={scopeStr} GEXT_OFFLINE_DIR=$HOME/gnome-ext-offline KIOSK_DEB_OFFLINE_DIR=$HOME/kiosk-deb-offline{(string.IsNullOrEmpty(skipEnv) ? "" : " " + skipEnv)}";
 
                 if (options.RunInstallSoftware)
                 {
@@ -671,6 +791,166 @@ namespace IPGS.RemoteControl.CcuClient
         internal static string BuildConfigureSystemArgs(KioskDeployOptions options) => options.IsLubuntu
             ? $"{B(options.BlockSleep)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}"
             : $"{B(options.DisableHotCorner)} {B(options.DisableUbuntuDock)} {B(options.DisableDesktopIcons)} {B(options.BlockSleep)} {B(options.SkipInitialSetup)} {B(options.EnableAutologin)} {B(options.DisableSoftwareUpdate)} {B(options.EnableAutostart)} {B(options.LockSingleWorkspace)} {B(options.LockdownShell)} {B(options.EnableWatchdog)} {B(options.EnableFirewall)}";
+
+        internal static string BuildSkipEnvVars(KioskDeployOptions options)
+        {
+            var parts = new List<string>(8);
+            if (options.SkipPanel) parts.Add("SKIP_PANEL=1");
+            if (options.SkipDesktopIcons) parts.Add("SKIP_DESKTOP_ICONS=1");
+            if (options.SkipUnclutter) parts.Add("SKIP_UNCLUTTER=1");
+            if (options.SkipSleep) parts.Add("SKIP_SLEEP=1");
+            if (options.SkipLockDesktop) parts.Add("SKIP_LOCK_DESKTOP=1");
+            if (options.SkipAutologin) parts.Add("SKIP_AUTOLOGIN=1");
+            if (options.SkipLockdown) parts.Add("SKIP_LOCKDOWN=1");
+            if (options.SkipFirewall) parts.Add("SKIP_FIREWALL=1");
+            return string.Join(" ", parts);
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // ProbeMachineStateAsync — đọc cấu hình Kiosk hiện tại trên máy đích
+        // ─────────────────────────────────────────────────────────────────────
+
+        private const string LinuxFirewallProbeSnippet =
+            "ufw_s=$(sudo -n ufw status 2>/dev/null || true); " +
+            "if printf '%s\\n' \"$ufw_s\" | grep -qi 'Status: active'; then echo FIREWALL=1; " +
+            "elif printf '%s\\n' \"$ufw_s\" | grep -qi 'Status: inactive'; then echo FIREWALL=0; " +
+            "elif grep -qi '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then echo FIREWALL=1; " +
+            "else echo FIREWALL=0; fi";
+
+        internal static string BuildLubuntuProbeCommand() =>
+            "if grep -qi '^Hidden=true' ~/.config/autostart/lxqt-panel.desktop 2>/dev/null || grep -qi '^Hidden=true' ~/.config/autostart/lxqtpanel.desktop 2>/dev/null; then echo HIDE_PANEL=1; else echo HIDE_PANEL=0; fi; " +
+            "if grep -qi '^Hidden=true' ~/.config/autostart/lxqt-desktop.desktop 2>/dev/null || grep -qi '^Hidden=true' ~/.config/autostart/pcmanfm-qt-desktop-pref.desktop 2>/dev/null; then echo HIDE_DESKTOP=1; else echo HIDE_DESKTOP=0; fi; " +
+            "if dpkg -s unclutter >/dev/null 2>&1 && ([ -f ~/.config/autostart/unclutter.desktop ] || grep -Eq '^START_UNCLUTTER=\"?true\"?' /etc/default/unclutter 2>/dev/null); then echo UNCLUTTER=1; else echo UNCLUTTER=0; fi; " +
+            "if [ \"$(systemctl is-enabled sleep.target 2>/dev/null)\" = \"masked\" ]; then echo BLOCK_SLEEP=1; else echo BLOCK_SLEEP=0; fi; " +
+            "if [ -f /etc/sddm.conf.d/60-kiosk-autologin.conf ] || [ -f /etc/lightdm/lightdm.conf.d/60-kiosk-autologin.conf ]; then echo AUTOLOGIN=1; else echo AUTOLOGIN=0; fi; " +
+            "if [ -f ~/.config/openbox/rc.xml ] && awk '/<desktops>/{f=1} f&&/<number>1<\\/number>/{ok=1} /<\\/desktops>/{f=0} END{exit !ok}' ~/.config/openbox/rc.xml 2>/dev/null; then echo LOCK_DESKTOP=1; else echo LOCK_DESKTOP=0; fi; " +
+            "if awk '/^\\[Super_L/{f=1;next} /^\\[/{f=0} f&&/^Enabled[ \\t]*=[ \\t]*false/{ok=1} END{exit !ok}' ~/.config/lxqt/globalkeyshortcuts.conf 2>/dev/null || [ -s ~/.config/openbox/kiosk-removed-keybinds.xml ]; then echo LOCKDOWN_SHELL=1; else echo LOCKDOWN_SHELL=0; fi; " +
+            LinuxFirewallProbeSnippet;
+
+        internal static string BuildUbuntuGnomeProbeCommand() =>
+            "export DBUS_SESSION_BUS_ADDRESS=\"${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}\"; " +
+            "v=$(dconf read /org/gnome/shell/extensions/just-perfection/panel 2>/dev/null); if [ \"$v\" = \"false\" ]; then echo HIDE_PANEL=1; elif [ \"$v\" = \"true\" ]; then echo HIDE_PANEL=0; fi; " +
+            "v=$(dconf read /org/gnome/shell/extensions/just-perfection/activities-button 2>/dev/null); if [ \"$v\" = \"false\" ]; then echo HIDE_ACTIVITIES=1; elif [ \"$v\" = \"true\" ]; then echo HIDE_ACTIVITIES=0; fi; " +
+            "v=$(dconf read /org/gnome/shell/extensions/just-perfection/workspace-switcher-should-show 2>/dev/null); if [ \"$v\" = \"false\" ]; then echo HIDE_WORKSPACE=1; elif [ \"$v\" = \"true\" ]; then echo HIDE_WORKSPACE=0; fi; " +
+            "v=$(dconf read /org/gnome/shell/extensions/just-perfection/dash 2>/dev/null); if [ \"$v\" = \"false\" ]; then echo HIDE_DASH=1; elif [ \"$v\" = \"true\" ]; then echo HIDE_DASH=0; fi; " +
+            "if dpkg -s unclutter >/dev/null 2>&1 && ([ -f ~/.config/autostart/unclutter.desktop ] || grep -Eq '^START_UNCLUTTER=\"?true\"?' /etc/default/unclutter 2>/dev/null); then echo UNCLUTTER=1; else echo UNCLUTTER=0; fi; " +
+            "if gnome-extensions list --enabled 2>/dev/null | grep -qi 'block-caribou'; then echo HIDE_KEYBOARD=1; elif gnome-extensions list 2>/dev/null | grep -qi 'block-caribou'; then echo HIDE_KEYBOARD=0; elif dconf read /org/gnome/shell/enabled-extensions 2>/dev/null | grep -qi 'block-caribou'; then echo HIDE_KEYBOARD=1; elif dconf read /org/gnome/shell/disabled-extensions 2>/dev/null | grep -qi 'block-caribou'; then echo HIDE_KEYBOARD=0; fi; " +
+            "v=$(gsettings get org.gnome.desktop.interface enable-hot-corners 2>/dev/null); if [ \"$v\" = \"false\" ]; then echo HOT_CORNER=1; elif [ \"$v\" = \"true\" ]; then echo HOT_CORNER=0; fi; " +
+            "if gnome-extensions list --disabled 2>/dev/null | grep -qi 'ubuntu-dock'; then echo DISABLE_UBUNTU_DOCK=1; elif gnome-extensions list --enabled 2>/dev/null | grep -qi 'ubuntu-dock'; then echo DISABLE_UBUNTU_DOCK=0; elif dconf read /org/gnome/shell/disabled-extensions 2>/dev/null | grep -qi 'ubuntu-dock'; then echo DISABLE_UBUNTU_DOCK=1; elif dconf read /org/gnome/shell/enabled-extensions 2>/dev/null | grep -qi 'ubuntu-dock'; then echo DISABLE_UBUNTU_DOCK=0; fi; " +
+            "if gnome-extensions list --disabled 2>/dev/null | grep -qi 'ding@rastersoft.com'; then echo HIDE_DESKTOP=1; elif gnome-extensions list --enabled 2>/dev/null | grep -qi 'ding@rastersoft.com'; then echo HIDE_DESKTOP=0; elif dconf read /org/gnome/shell/disabled-extensions 2>/dev/null | grep -qi 'ding@rastersoft.com'; then echo HIDE_DESKTOP=1; elif dconf read /org/gnome/shell/enabled-extensions 2>/dev/null | grep -qi 'ding@rastersoft.com'; then echo HIDE_DESKTOP=0; fi; " +
+            "if [ \"$(systemctl is-enabled sleep.target 2>/dev/null)\" = \"masked\" ]; then echo BLOCK_SLEEP=1; else echo BLOCK_SLEEP=0; fi; " +
+            "if [ -f ~/.config/gnome-initial-setup-done ]; then echo SKIP_INITIAL_SETUP=1; else echo SKIP_INITIAL_SETUP=0; fi; " +
+            "if grep -qiE '^AutomaticLoginEnable[[:space:]]*=[[:space:]]*true' /etc/gdm3/custom.conf /etc/gdm/custom.conf 2>/dev/null; then echo AUTOLOGIN=1; else echo AUTOLOGIN=0; fi; " +
+            "dw=$(gsettings get org.gnome.mutter dynamic-workspaces 2>/dev/null); nw=$(gsettings get org.gnome.desktop.wm.preferences num-workspaces 2>/dev/null); if [ \"$dw\" = \"false\" ] && [ \"$nw\" = \"1\" ]; then echo LOCK_DESKTOP=1; elif [ -n \"$dw\" ]; then echo LOCK_DESKTOP=0; fi; " +
+            "if [ -f /etc/dconf/db/local.d/locks/00-kiosk-lockdown ] || [ -f /etc/dconf/db/local.d/locks/kiosk-lockdown ]; then echo LOCKDOWN_SHELL=1; else echo LOCKDOWN_SHELL=0; fi; " +
+            LinuxFirewallProbeSnippet;
+
+        internal const string WindowsProbeScript =
+            "$ProgressPreference='SilentlyContinue'; " +
+            "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
+            "$sr=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3' -ErrorAction SilentlyContinue).Settings; " +
+            "if($sr -and $sr.Length -ge 9){if($sr[8] -eq 3){'HIDE_PANEL=1'}else{'HIDE_PANEL=0'}}; " +
+            "$exp=Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer' -ErrorAction SilentlyContinue; " +
+            "if($exp -and $exp.NoDesktop -eq 1){'HIDE_DESKTOP=1'}else{'HIDE_DESKTOP=0'}; " +
+            "if($exp -and $exp.NoWinKeys -eq 1){'HIDE_ACTIVITIES=1'}else{'HIDE_ACTIVITIES=0'}; " +
+            "if($exp -and $exp.NoRun -eq 1){'DISABLE_UBUNTU_DOCK=1'}else{'DISABLE_UBUNTU_DOCK=0'}; " +
+            "$polExp=Get-ItemProperty 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -ErrorAction SilentlyContinue; " +
+            "if($polExp -and $polExp.DisableNotificationCenter -eq 1){'HIDE_DASH=1'}else{'HIDE_DASH=0'}; " +
+            "$sys=Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -ErrorAction SilentlyContinue; " +
+            "if($sys -and $sys.DisableTaskMgr -eq 1){'LOCKDOWN_SHELL=1'}else{'LOCKDOWN_SHELL=0'}; " +
+            "if($sys -and $sys.DisableLockWorkstation -eq 1){'LOCK_DESKTOP=1'}else{'LOCK_DESKTOP=0'}; " +
+            "$edge=Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI' -ErrorAction SilentlyContinue; " +
+            "if($edge -and $edge.AllowEdgeSwipe -eq 0){'HIDE_WORKSPACE=1'}else{'HIDE_WORKSPACE=0'}; " +
+            "$wl=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -ErrorAction SilentlyContinue; " +
+            "if($wl -and $wl.AutoAdminLogon -eq '1'){'AUTOLOGIN=1'}else{'AUTOLOGIN=0'}; " +
+            "$wu=Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -ErrorAction SilentlyContinue; " +
+            "if($wu -and $wu.NoAutoRebootWithLoggedOnUsers -eq 1){'SKIP_INITIAL_SETUP=1'}else{'SKIP_INITIAL_SETUP=0'}; " +
+            "$fw=netsh advfirewall show allprofiles state 2>$null | Out-String; " +
+            "if($fw -match 'State\\s+OFF'){'FIREWALL=0'}elseif($fw -match 'State\\s+ON'){'FIREWALL=1'}; " +
+            "$pw=powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 2>$null | Out-String; " +
+            "if($pw -match 'Current AC Power Setting Index:\\s*0x00000000'){'BLOCK_SLEEP=1'}elseif($pw -match 'Current AC Power Setting Index:'){'BLOCK_SLEEP=0'}";
+
+        internal static string BuildWindowsProbeCommand() =>
+            "powershell.exe -NoProfile -NonInteractive -EncodedCommand " +
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(WindowsProbeScript));
+
+        public Task<KioskMachineProbeResult> ProbeMachineStateAsync(
+            KioskTargetOs os, string host, int port, string user, string password,
+            CancellationToken ct = default)
+        {
+            return Task.Run(() =>
+            {
+                if (os == KioskTargetOs.Unknown)
+                    return new KioskMachineProbeResult();
+
+                string probeCmd = os switch
+                {
+                    KioskTargetOs.Lubuntu => BuildLubuntuProbeCommand(),
+                    KioskTargetOs.UbuntuGnome => BuildUbuntuGnomeProbeCommand(),
+                    KioskTargetOs.Windows => BuildWindowsProbeCommand(),
+                    _ => string.Empty
+                };
+                if (string.IsNullOrEmpty(probeCmd))
+                    return new KioskMachineProbeResult();
+
+                using var ssh = SshClientFactory.CreateSsh(host, port, user, password);
+                ssh.Connect();
+                if (!ssh.IsConnected)
+                    return new KioskMachineProbeResult();
+
+                try
+                {
+                    using var cmd = ssh.CreateCommand(probeCmd, Encoding.UTF8);
+                    cmd.CommandTimeout = TimeSpan.FromSeconds(15);
+                    cmd.Execute();
+                    return ParseMachineStateProbeOutput(os, cmd.Result);
+                }
+                finally
+                {
+                    if (ssh.IsConnected)
+                        ssh.Disconnect();
+                }
+            }, ct);
+        }
+
+        internal static KioskMachineProbeResult ParseMachineStateProbeOutput(KioskTargetOs os, string? output)
+        {
+            var result = new KioskMachineProbeResult();
+            if (string.IsNullOrWhiteSpace(output))
+                return result;
+
+            var kv = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in output.Split('\n'))
+            {
+                string line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line[..eq].Trim();
+                string val = line[(eq + 1)..].Trim();
+                if (val == "1") kv[key] = true;
+                else if (val == "0") kv[key] = false;
+            }
+
+            bool? Get(string k) => kv.TryGetValue(k, out bool v) ? v : null;
+
+            result.HideTopBar = Get("HIDE_PANEL");
+            result.DisableDesktopIcons = Get("HIDE_DESKTOP");
+            result.InstallUnclutter = Get("UNCLUTTER");
+            result.BlockSleep = Get("BLOCK_SLEEP");
+            result.EnableAutologin = Get("AUTOLOGIN");
+            result.LockSingleWorkspace = Get("LOCK_DESKTOP");
+            result.LockdownShell = Get("LOCKDOWN_SHELL");
+            result.EnableFirewall = Get("FIREWALL");
+            result.HideActivities = Get("HIDE_ACTIVITIES");
+            result.HideWorkspaceSwitcher = Get("HIDE_WORKSPACE");
+            result.HideDash = Get("HIDE_DASH");
+            result.DisableUbuntuDock = Get("DISABLE_UBUNTU_DOCK");
+            result.HideVirtualKeyboard = Get("HIDE_KEYBOARD");
+            result.DisableHotCorner = Get("HOT_CORNER");
+            result.SkipInitialSetup = Get("SKIP_INITIAL_SETUP");
+
+            return result;
+        }
 
         /// <summary>
         /// UTF-8 CÓ BOM cho script PowerShell 5.1. Lưu ý: <c>Encoding.GetBytes()</c> KHÔNG bao giờ
@@ -1064,6 +1344,419 @@ foreach ($item in $unique) {
             }
 
             return null;
+        }
+
+        // ── Display Rotation & Touchscreen Calibration (Linux X11) ─────────
+
+        private const string XorgMonitorConfPath = "/etc/X11/xorg.conf.d/10-monitor.conf";
+        private const string XorgTouchConfPath   = "/etc/X11/xorg.conf.d/99-calibration.conf";
+
+        private const string ResolveX11EnvSnippet =
+            "uid=$(id -u 2>/dev/null || echo 1000); " +
+            "sysenv=$(XDG_RUNTIME_DIR=\"/run/user/$uid\" systemctl --user show-environment 2>/dev/null || true); " +
+            "DISP=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^DISPLAY=//p' | head -n1); " +
+            "if [ -z \"$DISP\" ]; then for d in /tmp/.X11-unix/X*; do [ -S \"$d\" ] || continue; DISP=\":${d##*/X}\"; break; done; fi; " +
+            "[ -n \"$DISP\" ] || DISP=\":0\"; " +
+            "XAUTH=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^XAUTHORITY=//p' | head -n1); " +
+            "if [ -z \"$XAUTH\" ] || [ ! -r \"$XAUTH\" ]; then " +
+            "  XAUTH=\"\"; " +
+            "  for cand in \"/run/user/$uid/gdm/Xauthority\" \"$HOME/.Xauthority\" /var/run/lightdm/root/:0 /tmp/xauth_* /run/user/*/gdm/Xauthority /home/*/.Xauthority; do " +
+            "    if [ -f \"$cand\" ] && [ -r \"$cand\" ]; then XAUTH=\"$cand\"; break; fi; " +
+            "  done; " +
+            "fi; " +
+            "if [ -z \"$XAUTH\" ] || [ ! -r \"$XAUTH\" ]; then " +
+            "  XAUTH=$(ps -eo comm,args 2>/dev/null | awk '$1 ~ /^Xorg/ { for (i=2; i<=NF; i++) if ($i==\"-auth\" && i<NF) { print $(i+1); exit } }'); " +
+            "fi; " +
+            "export DISPLAY=\"$DISP\"; if [ -n \"$XAUTH\" ] && [ -r \"$XAUTH\" ]; then export XAUTHORITY=\"$XAUTH\"; fi";
+
+        public static string GetXrandrRotateValue(DisplayRotation rotation) => rotation switch
+        {
+            DisplayRotation.Normal   => "normal",
+            DisplayRotation.Right    => "right",
+            DisplayRotation.Left     => "left",
+            DisplayRotation.Inverted => "inverted",
+            _ => throw new ArgumentOutOfRangeException(nameof(rotation), rotation, "Unsupported display rotation.")
+        };
+
+        public static string GetTouchTransformationMatrix(DisplayRotation rotation) => rotation switch
+        {
+            DisplayRotation.Normal   => "1 0 0 0 1 0 0 0 1",
+            DisplayRotation.Right    => "0 1 0 -1 0 1 0 0 1",
+            DisplayRotation.Left     => "0 -1 1 1 0 0 0 0 1",
+            DisplayRotation.Inverted => "-1 0 1 0 -1 1 0 0 1",
+            _ => throw new ArgumentOutOfRangeException(nameof(rotation), rotation, "Unsupported display rotation.")
+        };
+
+        public static DisplayRotation? ParseTouchTransformationMatrix(string? matrix)
+        {
+            if (string.IsNullOrWhiteSpace(matrix))
+                return null;
+
+            var tokens = matrix.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length != 9)
+                return null;
+
+            var normalizedParts = new string[9];
+            for (int i = 0; i < 9; i++)
+            {
+                if (!double.TryParse(tokens[i], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double val))
+                    return null;
+
+                if (val == 0) normalizedParts[i] = "0";
+                else if (val == 1) normalizedParts[i] = "1";
+                else if (val == -1) normalizedParts[i] = "-1";
+                else return null;
+            }
+
+            return string.Join(" ", normalizedParts) switch
+            {
+                "1 0 0 0 1 0 0 0 1"   => DisplayRotation.Normal,
+                "0 1 0 -1 0 1 0 0 1"  => DisplayRotation.Right,
+                "-1 0 1 0 -1 1 0 0 1" => DisplayRotation.Inverted,
+                "0 -1 1 1 0 0 0 0 1"  => DisplayRotation.Left,
+                _ => null
+            };
+        }
+
+        public static string ValidateOutputName(string outputName)
+        {
+            if (string.IsNullOrWhiteSpace(outputName))
+                throw new ArgumentException("Tên cổng màn hình không được để trống.", nameof(outputName));
+
+            string trimmed = outputName.Trim();
+            foreach (char ch in trimmed)
+            {
+                bool ok = (ch >= 'a' && ch <= 'z')
+                       || (ch >= 'A' && ch <= 'Z')
+                       || (ch >= '0' && ch <= '9')
+                       || ch == '-' || ch == '_' || ch == '.';
+                if (!ok)
+                    throw new ArgumentException($"Tên cổng màn hình không hợp lệ: '{outputName}'. Chỉ cho phép chữ, số, '-', '_', '.'.", nameof(outputName));
+            }
+            return trimmed;
+        }
+
+        public static string BuildXorgMonitorConf(string outputName, DisplayRotation rotation)
+        {
+            string safeOutput = ValidateOutputName(outputName);
+            string rotateVal = GetXrandrRotateValue(rotation);
+            return $"Section \"Monitor\"\n    Identifier \"{safeOutput}\"\n    Option \"Rotate\" \"{rotateVal}\"\nEndSection\n";
+        }
+
+        public static string BuildXorgTouchCalibrationConf(DisplayRotation rotation)
+        {
+            string matrix = GetTouchTransformationMatrix(rotation);
+            return $"Section \"InputClass\"\n    Identifier \"calibration\"\n    MatchIsTouchscreen \"on\"\n    Option \"TransformationMatrix\" \"{matrix}\"\nEndSection\n";
+        }
+
+        private static string? ExtractLastQuotedValue(string line)
+        {
+            int end = line.LastIndexOf('"');
+            if (end <= 0) return null;
+            int start = line.LastIndexOf('"', end - 1);
+            if (start < 0 || start + 1 >= end) return null;
+            return line.Substring(start + 1, end - start - 1);
+        }
+
+        internal static DisplayProbeResult ParseDisplayProbeOutput(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return new DisplayProbeResult(Array.Empty<DisplayOutputProbeItem>(), null, null, false, null);
+
+            var outputs = new List<DisplayOutputProbeItem>();
+            string? configuredOutput = null;
+            string? configuredRotation = null;
+            bool hasTouchCalibration = false;
+            DisplayRotation? probedTouchRotation = null;
+
+            string section = string.Empty;
+            foreach (string rawLine in raw.Replace("\r\n", "\n").Split('\n'))
+            {
+                string line = rawLine.Trim();
+                if (line is "===XRANDR===" or "===MONITOR_CONF===" or "===TOUCH_CONF===")
+                {
+                    section = line;
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(line))
+                    continue;
+
+                if (section == "===XRANDR===")
+                {
+                    int parenIdx = line.IndexOf('(');
+                    string beforeParen = (parenIdx >= 0 ? line[..parenIdx] : line).Trim();
+                    var tokens = beforeParen.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (tokens.Length >= 2 && string.Equals(tokens[1], "connected", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string name = tokens[0];
+                        bool isPrimary = false;
+                        for (int i = 2; i < tokens.Length; i++)
+                        {
+                            if (string.Equals(tokens[i], "primary", StringComparison.OrdinalIgnoreCase))
+                            {
+                                isPrimary = true;
+                                break;
+                            }
+                        }
+
+                        string? currentRotation = null;
+                        if (tokens.Length >= 3)
+                        {
+                            string last = tokens[^1].ToLowerInvariant();
+                            if (last is "normal" or "right" or "left" or "inverted")
+                                currentRotation = last;
+                            else if (last.Contains('x') && last.Contains('+'))
+                                currentRotation = "normal";
+                        }
+
+                        outputs.Add(new DisplayOutputProbeItem(name, isPrimary, currentRotation));
+                    }
+                }
+                else if (section == "===MONITOR_CONF===")
+                {
+                    if (line.StartsWith("#")) continue;
+                    if (line.StartsWith("Identifier", StringComparison.OrdinalIgnoreCase))
+                        configuredOutput ??= ExtractLastQuotedValue(line);
+                    else if (line.Contains("\"Rotate\"", StringComparison.OrdinalIgnoreCase))
+                        configuredRotation = ExtractLastQuotedValue(line)?.ToLowerInvariant();
+                }
+                else if (section == "===TOUCH_CONF===")
+                {
+                    if (line.StartsWith("#")) continue;
+                    if (line.Equals("EXISTS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTouchCalibration = true;
+                    }
+                    else if (line.Contains("TransformationMatrix", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTouchCalibration = true;
+                        probedTouchRotation = ParseTouchTransformationMatrix(ExtractLastQuotedValue(line));
+                    }
+                }
+            }
+
+            return new DisplayProbeResult(outputs, configuredOutput, configuredRotation, hasTouchCalibration, probedTouchRotation);
+        }
+
+        private static string BuildSudoShellCommand(string? sudoPass, string shellScript)
+        {
+            string quotedScript = ShellQuote.Quote(shellScript);
+            return string.IsNullOrEmpty(sudoPass)
+                ? $"if [ \"$(id -u)\" -eq 0 ]; then sh -c {quotedScript}; else sudo -n sh -c {quotedScript}; fi"
+                : $"if [ \"$(id -u)\" -eq 0 ]; then sh -c {quotedScript}; else printf '%s\\n' {ShellQuote.Quote(sudoPass)} | sudo -S -p '' sh -c {quotedScript}; fi";
+        }
+
+        public Task<DisplayProbeResult> ProbeDisplayConfigAsync(
+            string host, int port, string username, string password,
+            CancellationToken ct = default)
+        {
+            return Task.Run(() =>
+            {
+                using var ssh = SshClientFactory.CreateSsh(host, port, username, password);
+                ssh.Connect();
+                if (!ssh.IsConnected)
+                    throw new Exception("Không thể kết nối SSH tới máy đích để kiểm tra màn hình.");
+
+                try
+                {
+                    string probeScript =
+                        ResolveX11EnvSnippet + "; " +
+                        "echo '===XRANDR==='; " +
+                        "xrandr --query 2>/dev/null || true; " +
+                        "echo '===MONITOR_CONF==='; " +
+                        $"cat {XorgMonitorConfPath} 2>/dev/null || true; " +
+                        "echo '===TOUCH_CONF==='; " +
+                        $"if [ -f {XorgTouchConfPath} ]; then echo EXISTS; cat {XorgTouchConfPath} 2>/dev/null || true; fi";
+
+                    using var cmd = ssh.CreateCommand(probeScript, Encoding.UTF8);
+                    cmd.CommandTimeout = TimeSpan.FromSeconds(15);
+                    cmd.Execute();
+                    return ParseDisplayProbeOutput(cmd.Result);
+                }
+                finally
+                {
+                    if (ssh.IsConnected)
+                        ssh.Disconnect();
+                }
+            }, ct);
+        }
+
+        public Task ApplyDisplayConfigAsync(
+            DisplayConfigOptions options,
+            Action<string>? log = null,
+            CancellationToken ct = default)
+        {
+            return Task.Run(() =>
+            {
+                var emit = log ?? (_ => { });
+                string sudoPass = string.IsNullOrEmpty(options.SudoPassword) ? options.Password : options.SudoPassword;
+
+                using var ssh = SshClientFactory.CreateSsh(options.Host, options.SshPort, options.Username, options.Password);
+                ssh.Connect();
+                if (!ssh.IsConnected)
+                    throw new Exception("Không thể kết nối SSH tới máy đích để cấu hình màn hình.");
+
+                try
+                {
+                    if (options.ResetToDefault)
+                    {
+                        emit("=== Khôi phục cấu hình màn hình & cảm ứng về mặc định ===");
+                        string rmScript = $"set -e; rm -f {XorgMonitorConfPath} {XorgTouchConfPath}";
+                        RunCommand(ssh, BuildSudoShellCommand(sudoPass, rmScript), emit, silent: true, throwOnError: true,
+                            errorContext: "Xóa file cấu hình Xorg màn hình");
+                        emit($"✓ Đã xóa {XorgMonitorConfPath} và {XorgTouchConfPath}");
+
+                        if (options.ApplyRuntimeXrandr)
+                        {
+                            ApplyRuntimeX11Rotation(ssh, options.OutputName, DisplayRotation.Normal, DisplayRotation.Normal, applyTouchMatrix: true, isReset: true, emit);
+                        }
+
+                        emit("=== Hoàn tất khôi phục mặc định — nên Reboot để GDM/LightDM/SDDM nạp lại ===");
+                        return;
+                    }
+
+                    string safeOutput = ValidateOutputName(options.OutputName);
+                    string rotateVal = GetXrandrRotateValue(options.Rotation);
+                    DisplayRotation effectiveTouch = ResolveEffectiveTouchRotation(options);
+                    emit($"=== Áp dụng Config màn hình: {safeOutput} -> {rotateVal} ===");
+
+                    if (options.PersistXorgMonitor)
+                    {
+                        string monitorConf = BuildXorgMonitorConf(safeOutput, options.Rotation);
+                        string monitorB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(monitorConf));
+                        string writeMonitorScript =
+                            $"set -e; mkdir -p /etc/X11/xorg.conf.d && " +
+                            $"printf '%s' '{monitorB64}' | base64 -d > {XorgMonitorConfPath} && " +
+                            $"chmod 644 {XorgMonitorConfPath}";
+                        RunCommand(ssh, BuildSudoShellCommand(sudoPass, writeMonitorScript), emit, silent: true, throwOnError: true,
+                            errorContext: $"Ghi {XorgMonitorConfPath}");
+                        emit($"✓ Đã ghi {XorgMonitorConfPath} ({safeOutput}: {rotateVal})");
+                    }
+
+                    if (options.RotateTouchscreen)
+                    {
+                        string touchConf = BuildXorgTouchCalibrationConf(effectiveTouch);
+                        string touchB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(touchConf));
+                        string writeTouchScript =
+                            $"set -e; mkdir -p /etc/X11/xorg.conf.d && " +
+                            $"printf '%s' '{touchB64}' | base64 -d > {XorgTouchConfPath} && " +
+                            $"chmod 644 {XorgTouchConfPath}";
+                        RunCommand(ssh, BuildSudoShellCommand(sudoPass, writeTouchScript), emit, silent: true, throwOnError: true,
+                            errorContext: $"Ghi {XorgTouchConfPath}");
+                        emit($"✓ Đã ghi {XorgTouchConfPath} (Touch: {GetXrandrRotateValue(effectiveTouch)}, Matrix: {GetTouchTransformationMatrix(effectiveTouch)})");
+                    }
+                    else if (options.PersistXorgMonitor)
+                    {
+                        string rmTouchScript = $"set -e; rm -f {XorgTouchConfPath}";
+                        RunCommand(ssh, BuildSudoShellCommand(sudoPass, rmTouchScript), emit, silent: true, throwOnError: true,
+                            errorContext: $"Xóa {XorgTouchConfPath}");
+                        emit($"✓ Đã xóa {XorgTouchConfPath} (không xoay cảm ứng)");
+                    }
+
+                    if (options.ApplyRuntimeXrandr)
+                    {
+                        ApplyRuntimeX11Rotation(ssh, safeOutput, options.Rotation, effectiveTouch, options.RotateTouchscreen, isReset: false, emit);
+                    }
+
+                    emit("=== Hoàn tất Config màn hình ===");
+                }
+                finally
+                {
+                    if (ssh.IsConnected)
+                        ssh.Disconnect();
+                }
+            }, ct);
+        }
+
+        internal static DisplayRotation ResolveEffectiveTouchRotation(DisplayConfigOptions options)
+            => options.TouchRotation ?? options.Rotation;
+
+        internal static string BuildRuntimeX11RotationCommand(
+            string? outputName,
+            DisplayRotation rotation,
+            DisplayRotation touchRotation,
+            bool applyTouchMatrix,
+            bool isReset)
+        {
+            string rotateVal = GetXrandrRotateValue(rotation);
+            string matrix = applyTouchMatrix
+                ? GetTouchTransformationMatrix(touchRotation)
+                : GetTouchTransformationMatrix(DisplayRotation.Normal);
+
+            string? safeOutput = null;
+            if (!string.IsNullOrWhiteSpace(outputName))
+            {
+                if (isReset)
+                {
+                    try { safeOutput = ValidateOutputName(outputName); }
+                    catch (ArgumentException) { safeOutput = null; }
+                }
+                else
+                {
+                    safeOutput = ValidateOutputName(outputName);
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.Append(ResolveX11EnvSnippet).Append("; ");
+            if (safeOutput != null)
+            {
+                sb.Append($"if xrandr --output {ShellQuote.Quote(safeOutput)} --rotate {rotateVal} 2>&1; then ");
+                sb.Append($"echo \"XRANDR_OK:{safeOutput}={rotateVal}\"; ");
+                sb.Append("else echo \"XRANDR_WARN\"; fi; ");
+            }
+            else if (isReset)
+            {
+                sb.Append("for out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do ");
+                sb.Append("  if xrandr --output \"$out\" --rotate normal 2>&1; then echo \"XRANDR_OK:$out=normal\"; else echo \"XRANDR_WARN\"; fi; ");
+                sb.Append("done; ");
+            }
+
+            sb.Append("if command -v xinput >/dev/null 2>&1; then ");
+            sb.Append("  for tid in $(xinput list --id-only 2>/dev/null); do ");
+            sb.Append("    tname=$(xinput list --name-only \"$tid\" 2>/dev/null || true); ");
+            sb.Append("    case \"$tname\" in \"Virtual core\"*|*XTEST*|*[Tt][Oo][Uu][Cc][Hh][Pp][Aa][Dd]*|*[Tt][Rr][Aa][Cc][Kk][Pp][Aa][Dd]*) continue ;; esac; ");
+            sb.Append("    if xinput list --long \"$tid\" 2>/dev/null | grep -qi 'TouchClass' || xinput list-props \"$tid\" 2>/dev/null | grep -qi 'libinput Calibration Matrix' || printf '%s' \"$tname\" | grep -qiE 'touch|elo|egalax|goodix|ilitek|ft5x|wacom|sis|penmount|eeti|weida|sitronix|zytronic|wingcool|raydium|pixcir|generaltouch'; then ");
+            sb.Append("      if xinput list-props \"$tid\" 2>/dev/null | grep -qi 'Coordinate Transformation Matrix'; then ");
+            sb.Append($"        xinput set-prop \"$tid\" 'Coordinate Transformation Matrix' {matrix} 2>/dev/null && echo \"XINPUT_OK:$tid:$tname\"; ");
+            sb.Append("      fi; ");
+            sb.Append("    fi; ");
+            sb.Append("  done; ");
+            sb.Append("fi");
+            return sb.ToString();
+        }
+
+        private static void ApplyRuntimeX11Rotation(
+            SshClient ssh,
+            string? outputName,
+            DisplayRotation rotation,
+            DisplayRotation touchRotation,
+            bool applyTouchMatrix,
+            bool isReset,
+            Action<string> emit)
+        {
+            string script = BuildRuntimeX11RotationCommand(outputName, rotation, touchRotation, applyTouchMatrix, isReset);
+
+            using var cmd = ssh.CreateCommand(script, Encoding.UTF8);
+            cmd.CommandTimeout = TimeSpan.FromSeconds(15);
+            cmd.Execute();
+            string res = (cmd.Result ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(res))
+            {
+                foreach (string line in res.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (line.StartsWith("XRANDR_OK:"))
+                        emit($"✓ Đã xoay nóng X11: {line["XRANDR_OK:".Length..]}");
+                    else if (line == "XRANDR_WARN")
+                        emit("⚠ Không thể xoay nóng qua xrandr lúc này (có thể đang ở màn login hoặc chưa có session X11). Cấu hình Xorg sẽ có hiệu lực sau khi reboot.");
+                    else if (line.StartsWith("XINPUT_OK:"))
+                        emit($"✓ Đã cập nhật ma trận cảm ứng runtime: {line["XINPUT_OK:".Length..]}");
+                    else
+                        emit(line);
+                }
+            }
         }
     }
 }

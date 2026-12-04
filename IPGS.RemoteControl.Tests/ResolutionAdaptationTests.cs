@@ -195,10 +195,58 @@ public sealed class ResolutionAdaptationTests
         Assert.Contains("/tmp/xauth_*", env);
         Assert.Contains("systemctl --user show-environment", env);
         Assert.Contains("DBUS_SESSION_BUS_ADDRESS", env);
+        Assert.Contains("XDG_CONFIG_DIRS", env);
+        Assert.Contains("XDG_MENU_PREFIX", env);
 
         string refresh = HeadlessResolutionAdapter.BuildLxqtRefreshBashScript();
         Assert.Contains("pcmanfm-qt --desktop --profile=lxqt", refresh);
         Assert.Contains("lxqt-panel", refresh);
         Assert.Contains("XDG_CURRENT_DESKTOP", refresh);
+    }
+
+    // ── G052: Cài lại remote trên Lubuntu headless → cửa sổ remote đen tới khi reboot ──────────────────────
+
+    [Fact]
+    public void LxqtRefreshScript_StartsDesktopAndPanelInOwnSystemdScope_NotInsideAgentCgroup()
+    {
+        string refresh = HeadlessResolutionAdapter.BuildLxqtRefreshBashScript();
+
+        Assert.Contains("systemd-run --user --scope", refresh);
+        Assert.Contains("launch_detached pcmanfm-qt --desktop --profile=lxqt", refresh);
+        Assert.Contains("launch_detached lxqt-panel", refresh);
+        // Lỗi cũ: nohup thẳng từ agent → desktop/panel nằm trong cgroup ipgs-remote-agent.service, stop agent là chết theo.
+        Assert.DoesNotContain("nohup pcmanfm-qt", refresh);
+        Assert.DoesNotContain("nohup lxqt-panel", refresh);
+    }
+
+    [Fact]
+    public void LxqtRefreshScript_ProbesSystemdRunFirst_AndFallsBackToNohup()
+    {
+        string refresh = HeadlessResolutionAdapter.BuildLxqtRefreshBashScript();
+
+        Assert.Contains("command -v systemd-run", refresh);
+        Assert.Contains("timeout 2 systemd-run --user --scope --quiet -- true", refresh);
+        Assert.Contains("nohup \"$@\"", refresh); // máy không có systemd-run / user manager → chạy như cũ
+        // Hàm phải được khai báo TRƯỚC chỗ dùng (bash đọc tuần tự).
+        Assert.True(refresh.IndexOf("launch_detached() {", StringComparison.Ordinal)
+                    < refresh.IndexOf("launch_detached pcmanfm-qt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LxqtRefreshScript_RespectsKioskHiddenAutostartOverrides()
+    {
+        string refresh = HeadlessResolutionAdapter.BuildLxqtRefreshBashScript();
+
+        Assert.Contains("lxqt-desktop.desktop", refresh);
+        Assert.Contains("pcmanfm-qt-desktop-pref.desktop", refresh);
+        Assert.Contains("lxqt-panel.desktop", refresh);
+        Assert.Contains("lxqtpanel.desktop", refresh);
+        Assert.Contains("Hidden=true", refresh);
+    }
+
+    [Fact]
+    public void LxqtRefreshScript_IsLfOnly()
+    {
+        Assert.DoesNotContain("\r", HeadlessResolutionAdapter.BuildLxqtRefreshBashScript());
     }
 }

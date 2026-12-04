@@ -46,11 +46,14 @@ public partial class RemoteScreenControl : UserControl
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
+        CleanupHostAndHook();
+
         _hostWindow = TopLevel.GetTopLevel(this) as Window;
         if (_hostWindow is not null)
         {
             _hostWindow.Activated += OnHostWindowActivationChanged;
             _hostWindow.Deactivated += OnHostWindowActivationChanged;
+            _hostWindow.Closed += OnHostWindowClosed;
             _hostWindow.AddHandler(GotFocusEvent, OnHostFocusChanged, RoutingStrategies.Bubble, handledEventsToo: true);
             _hostWindow.AddHandler(LostFocusEvent, OnHostFocusChanged, RoutingStrategies.Bubble, handledEventsToo: true);
         }
@@ -58,6 +61,11 @@ public partial class RemoteScreenControl : UserControl
         if (OperatingSystem.IsWindows() && _systemKeyHook is null)
         {
             _systemKeyHook = new WindowsSystemKeyHook(OnInterceptedSystemKey);
+        }
+
+        if (_systemKeyHook is not null)
+        {
+            _systemKeyHook.HostWindowHandle = _hostWindow?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         }
 
         if (DataContext is RemoteScreenViewModel vm)
@@ -72,7 +80,7 @@ public partial class RemoteScreenControl : UserControl
         {
             void Sync()
             {
-                if (_hostWindow is { IsActive: true } && DataContext is RemoteScreenViewModel { IsStreaming: true } && !IsTextInputFocused())
+                if (_hostWindow is RemoteScreenWindow { IsActive: true } && DataContext is RemoteScreenViewModel { IsStreaming: true } && !IsTextInputFocused())
                     Focus();
                 UpdateSystemKeyCapture();
             }
@@ -84,7 +92,13 @@ public partial class RemoteScreenControl : UserControl
         }
     }
 
-    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e) =>
+        CleanupHostAndHook();
+
+    private void OnHostWindowClosed(object? sender, EventArgs e) =>
+        CleanupHostAndHook();
+
+    private void CleanupHostAndHook()
     {
         if (DataContext is RemoteScreenViewModel vm)
             vm.PropertyChanged -= OnVmPropertyChanged;
@@ -92,19 +106,27 @@ public partial class RemoteScreenControl : UserControl
         {
             _hostWindow.Activated -= OnHostWindowActivationChanged;
             _hostWindow.Deactivated -= OnHostWindowActivationChanged;
+            _hostWindow.Closed -= OnHostWindowClosed;
             _hostWindow.RemoveHandler(GotFocusEvent, OnHostFocusChanged);
             _hostWindow.RemoveHandler(LostFocusEvent, OnHostFocusChanged);
             _hostWindow = null;
         }
 
-        _systemKeyHook?.Dispose();
-        _systemKeyHook = null;
+        if (_systemKeyHook is not null)
+        {
+            _systemKeyHook.HostWindowHandle = IntPtr.Zero;
+            _systemKeyHook.Dispose();
+            _systemKeyHook = null;
+        }
     }
 
     private void OnHostWindowActivationChanged(object? sender, EventArgs e)
     {
-        if (_hostWindow is { IsActive: true } && !IsTextInputFocused())
+        if (_hostWindow is RemoteScreenWindow { IsActive: true } && !IsTextInputFocused())
+        {
             Focus();
+            Dispatcher.UIThread.Post(UpdateSystemKeyCapture);
+        }
         UpdateSystemKeyCapture();
         if (_hostWindow is { IsActive: false } && DataContext is RemoteScreenViewModel vm)
             vm.ReleaseAllDownKeys();
@@ -125,12 +147,24 @@ public partial class RemoteScreenControl : UserControl
             : null;
 
         if (_systemKeyHook is null) return;
+        if (_systemKeyHook.HostWindowHandle == IntPtr.Zero && _hostWindow is not null)
+        {
+            _systemKeyHook.HostWindowHandle = _hostWindow.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        }
         bool winActive = _hostWindow?.IsActive ?? false;
-        _systemKeyHook.IsCapturing = ShouldCaptureSystemKeys(isStreaming, winActive, IsTextInputFocused());
+        bool isSingleWindow = _hostWindow is RemoteScreenWindow;
+        bool isControlActive = IsEffectivelyVisible && (isSingleWindow || IsKeyboardFocusWithin);
+        _systemKeyHook.IsCapturing = ShouldCaptureSystemKeys(isStreaming, winActive, IsTextInputFocused(), isControlActive);
     }
 
     public static bool ShouldCaptureSystemKeys(bool isStreaming, bool windowActive, bool isTextInputFocused) =>
-        isStreaming && windowActive && !isTextInputFocused;
+        ShouldCaptureSystemKeys(isStreaming, windowActive, isTextInputFocused, isControlActive: true);
+
+    public static bool ShouldCaptureSystemKeys(bool isStreaming, bool windowActive, bool isTextInputFocused, bool isControlActive) =>
+        isStreaming && windowActive && !isTextInputFocused && isControlActive;
+
+    public static bool ShouldSwallowWinKey(bool isHookInstalled, bool isCapturing, Key key) =>
+        isHookInstalled && isCapturing && key is Key.LWin or Key.RWin;
 
     public static bool ShouldHideLocalCursor(bool isStreaming, string? serverName) =>
         isStreaming &&
@@ -174,6 +208,8 @@ public partial class RemoteScreenControl : UserControl
         // once e.Handled is set below, Avalonia will not invoke ancestor class
         // handlers for this routed event — focusing later would never run.
         Focus();
+        UpdateSystemKeyCapture();
+        Dispatcher.UIThread.Post(UpdateSystemKeyCapture);
 
         if (DataContext is not RemoteScreenViewModel vm) { e.Handled = true; return; }
 
@@ -226,6 +262,12 @@ public partial class RemoteScreenControl : UserControl
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (ShouldSwallowWinKey(_systemKeyHook?.IsHookInstalled == true, _systemKeyHook?.IsCapturing == true, e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (DataContext is not RemoteScreenViewModel vm) return;
 
         var ctrlOnly = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
@@ -413,6 +455,12 @@ public partial class RemoteScreenControl : UserControl
 
     private void OnKeyUp(object? sender, KeyEventArgs e)
     {
+        if (ShouldSwallowWinKey(_systemKeyHook?.IsHookInstalled == true, _systemKeyHook?.IsCapturing == true, e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (DataContext is not RemoteScreenViewModel vm) return;
 
         if (e.Key == Key.V && _swallowVUp)

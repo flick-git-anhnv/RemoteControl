@@ -36,6 +36,7 @@ public class DualPaneFileWindow : Window
     private readonly int _port;
     private readonly Pane _local = new();
     private readonly Pane _remote = new();
+    private readonly Button _remoteEdit = new() { Content = "✎ Mở/Sửa", Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 6, 0) };
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 100, Height = 8 };
     private readonly TextBlock _status = new() { FontSize = 12, Foreground = Brushes.SlateGray, TextWrapping = TextWrapping.Wrap };
     private SftpClient? _sftp;
@@ -68,7 +69,8 @@ public class DualPaneFileWindow : Window
 
         var panes = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
         var left = BuildPane(_local, "Máy này");
-        var right = BuildPane(_remote, $"Máy đích ({_user}@{_host})");
+        ToolTip.SetTip(_remoteEdit, "Mở file văn bản đang chọn để xem / sửa trực tiếp trên máy đích (hoặc bấm đúp vào file)");
+        var right = BuildPane(_remote, $"Máy đích ({_user}@{_host})", _remoteEdit);
         Grid.SetColumn(right, 2);
         panes.Children.Add(left);
         panes.Children.Add(right);
@@ -117,8 +119,17 @@ public class DualPaneFileWindow : Window
         _remote.List.DoubleTapped += async (_, _) =>
         {
             if (_remote.List.SelectedItem is Entry { IsDirectory: true } d) await LoadRemoteAsync(d.FullName);
+            else if (_remote.List.SelectedItem is Entry f) OpenRemoteEditor(f);
         };
         _remote.Transfer.Click += async (_, _) => await DownloadSelectedAsync();
+        _remoteEdit.Click += (_, _) =>
+        {
+            var files = SelectedEntries(_remote).Where(x => !x.IsDirectory).ToList();
+            if (files.Count == 1) OpenRemoteEditor(files[0]);
+            else SetStatus(files.Count == 0
+                ? "Chọn 1 file văn bản ở khung \"Máy đích\" để mở/sửa."
+                : "Chỉ mở được 1 file mỗi lần — chọn đúng 1 file.");
+        };
 
         Opened += async (_, _) =>
         {
@@ -138,15 +149,20 @@ public class DualPaneFileWindow : Window
 
     // ── Giao diện ────────────────────────────────────────────────────────────
 
-    private static Control BuildPane(Pane pane, string title)
+    private static Control BuildPane(Pane pane, string title, Control? extraHeaderButton = null)
     {
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 8) };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 8) };
         header.Children.Add(new TextBlock
         {
             Text = title, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        Grid.SetColumn(pane.Transfer, 1);
+        if (extraHeaderButton is not null)
+        {
+            Grid.SetColumn(extraHeaderButton, 1);
+            header.Children.Add(extraHeaderButton);
+        }
+        Grid.SetColumn(pane.Transfer, 2);
         header.Children.Add(pane.Transfer);
 
         var nav = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*"), Margin = new Thickness(0, 0, 0, 6) };
@@ -224,6 +240,7 @@ public class DualPaneFileWindow : Window
             p.Up.IsEnabled = p.Home.IsEnabled = p.Refresh.IsEnabled = p.Transfer.IsEnabled = !busy;
             p.Path.IsEnabled = p.List.IsEnabled = !busy;
         }
+        _remoteEdit.IsEnabled = !busy;
         if (!busy) _progress.Value = 0;
     }
 
@@ -416,6 +433,18 @@ public class DualPaneFileWindow : Window
             _remote.Path.Text = _remoteDir;
             SetStatus("Không mở được thư mục trên máy đích: " + ex.Message);
         }
+    }
+
+    /// <summary>Mở cửa sổ sửa file (kết nối SSH riêng); lưu xong thì làm mới khung máy đích.</summary>
+    private void OpenRemoteEditor(Entry file)
+    {
+        if (string.IsNullOrWhiteSpace(_host) || string.IsNullOrWhiteSpace(_user))
+        {
+            SetStatus("Thiếu IP hoặc SSH user của máy đích — bổ sung trong \"Thông tin máy tính\".");
+            return;
+        }
+        RemoteTextEditorWindow.ShowFor(_host, _port, _user, _password, ShellQuote.NormalizeSftpPath(file.FullName),
+            () => { if (!_closing) _ = LoadRemoteAsync(_remoteDir); });
     }
 
     // ── Truyền file ──────────────────────────────────────────────────────────

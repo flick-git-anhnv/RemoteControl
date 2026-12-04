@@ -60,7 +60,7 @@ public static class LinuxVirtualDisplayCleaner
     /// <summary>
     /// Tạo đoạn bash dùng chung dò <c>uid</c>, <c>XAUTHORITY</c> (hỗ trợ GDM/LightDM/SDDM) và <c>DISPLAY</c>.
     /// </summary>
-    private static string BuildX11EnvSnippet(string safeUser)
+    internal static string BuildX11EnvSnippet(string safeUser)
     {
         string quotedUser = ShellQuote.Quote(safeUser);
         return string.Join("; ",

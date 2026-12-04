@@ -15,6 +15,8 @@ Chuẩn bị: 1 máy remote (CCU) + 1 máy đích mỗi loại, cùng mạng LAN
 | M-A3 | Rút màn hình thật rồi khởi động lại (máy không màn hình) | Remote vẫn vào được, độ phân giải ~1920x1080, không bị khung 1024x768 | | | |
 | M-A4 | Cài lại lần 2 lên máy đã có agent | Không mất token cũ trên CCU, vẫn kết nối được (vân tay TLS được ghim lại) | | | |
 | M-A5 | Ubuntu: máy đang đăng nhập Wayland trước khi cài | Sau cài + khởi động lại, phiên là X11 (`echo $XDG_SESSION_TYPE` = x11) và agent chạy | — | | — |
+| M-A6 | Máy **không màn hình**, đã khởi động lại sau lần cài trước → bấm "Cài lại remote" → mở remote (KHÔNG reboot máy đích) | Thấy desktop + panel bình thường, không đen (G052). Lubuntu: `systemctl --user status ipgs-remote-agent` — mục `CGroup:` không có `pcmanfm-qt`/`lxqt-panel` | | | |
+| M-A7 | Như M-A6 nhưng bấm "Khởi động lại Remote Agent" thay cho Cài lại | Remote vẫn thấy hình, không đen (G052) | | | |
 
 ## B. Hình ảnh
 

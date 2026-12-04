@@ -53,6 +53,126 @@ public class MultiRemoteTests
         Assert.Same(p3, targets[1]);
     }
 
+    // ── Xoá hàng loạt (2026-11-30): nội dung hộp xác nhận ──
+
+    [Fact]
+    public void BuildBulkDeleteMessage_ListsAtMostTen_AndWarnsAgentNotRemoved()
+    {
+        var twelve = Enumerable.Range(1, 12)
+            .Select(i => MakeProfile($"PC{i}", $"192.168.1.{i}", isSelected: true, agentReachable: false))
+            .ToList();
+
+        string msg = ConnectionEntryWindow.BuildBulkDeleteMessage(twelve);
+
+        Assert.StartsWith("Xóa 12 máy sau khỏi danh sách?", msg);
+        Assert.Contains("• PC1 (192.168.1.1)", msg);
+        Assert.Contains("• PC10 (192.168.1.10)", msg);
+        Assert.DoesNotContain("PC11", msg);
+        Assert.Contains("… và 2 máy khác", msg);
+        Assert.Contains("KHÔNG bị gỡ", msg);
+        Assert.DoesNotContain("máy khác", ConnectionEntryWindow.BuildBulkDeleteMessage(twelve.Take(3).ToList()));
+    }
+
+    // ── Đếm "Đã chọn N máy tính" + đồng bộ ô "Chọn tất cả" (lỗi 2026-11-26: đếm lệch 1 nhịp so với tick) ──
+
+    [Fact]
+    public void ComputeSelectionSummary_NullOrEmpty_ReturnsZeroAndNotAllSelected()
+    {
+        Assert.Equal((0, false), ConnectionEntryWindow.ComputeSelectionSummary(null));
+        Assert.Equal((0, false), ConnectionEntryWindow.ComputeSelectionSummary(Array.Empty<ComputerProfile>()));
+    }
+
+    [Fact]
+    public void ComputeSelectionSummary_CountsExactlyTickedRows()
+    {
+        // Ảnh lỗi: tick lubuntu, ubuntu, ZcuAgent/1.3 (3 máy) nhưng thanh dưới báo "Đã chọn 4".
+        var shown = new[]
+        {
+            MakeProfile("1gb", "192.168.21.59", isSelected: false, agentReachable: true),
+            MakeProfile("2gb", "192.168.21.44", isSelected: false, agentReachable: false),
+            MakeProfile("lubuntu", "192.168.21.22", isSelected: true, agentReachable: true),
+            MakeProfile("Máy ảo", "192.168.21.27", isSelected: false, agentReachable: false),
+            MakeProfile("ubuntu", "192.168.21.21", isSelected: true, agentReachable: false),
+            MakeProfile("ZcuAgent/1.3", "192.168.21.16", isSelected: true, agentReachable: true),
+        };
+
+        var (count, allSelected) = ConnectionEntryWindow.ComputeSelectionSummary(shown);
+
+        Assert.Equal(3, count);
+        Assert.False(allSelected);
+        Assert.Equal(count, ConnectionEntryWindow.SelectMultiRemoteTargets(shown).Count);
+    }
+
+    [Fact]
+    public void ComputeSelectionSummary_AllTicked_ReportsAllSelected()
+    {
+        var shown = new[]
+        {
+            MakeProfile("A", "192.168.21.33", isSelected: true, agentReachable: true),
+            MakeProfile("B", "192.168.21.34", isSelected: true, agentReachable: false),
+        };
+
+        Assert.Equal((2, true), ConnectionEntryWindow.ComputeSelectionSummary(shown));
+    }
+
+    [Fact]
+    public void ComputeSelectionSummary_UntickAllAfterSelectAll_EndsAtZero_AndSelectAllCleared()
+    {
+        // Ảnh lỗi: "Chọn tất cả" vẫn tick, không dòng nào tick, thanh dưới báo "Đã chọn 1".
+        var shown = Enumerable.Range(1, 6)
+            .Select(i => MakeProfile($"M{i}", $"192.168.21.{i}", isSelected: true, agentReachable: true))
+            .ToArray();
+        Assert.Equal((6, true), ConnectionEntryWindow.ComputeSelectionSummary(shown));
+
+        for (int i = 0; i < shown.Length; i++)
+        {
+            shown[i].IsSelected = false;
+            var (count, allSelected) = ConnectionEntryWindow.ComputeSelectionSummary(shown);
+            Assert.Equal(shown.Length - i - 1, count);
+            Assert.False(allSelected); // bỏ tick bất kỳ máy nào → ô "Chọn tất cả" phải bỏ tick
+        }
+    }
+
+    [Fact]
+    public void ComputeSelectionSummary_FollowsEveryTickAndUntick_NoLag()
+    {
+        var a = MakeProfile("A", "192.168.21.33", isSelected: false, agentReachable: true);
+        var b = MakeProfile("B", "192.168.21.34", isSelected: false, agentReachable: true);
+        var c = MakeProfile("C", "192.168.21.35", isSelected: false, agentReachable: true);
+        var shown = new[] { a, b, c };
+
+        // (thao tác, số máy phải hiện ngay sau thao tác đó)
+        var steps = new (Action Act, int Expected)[]
+        {
+            (() => a.IsSelected = true, 1),   // tick → phải hiện 1 (lỗi cũ: không hiện gì)
+            (() => a.IsSelected = false, 0),  // bỏ tick → phải ẩn (lỗi cũ: hiện "Đã chọn 1")
+            (() => b.IsSelected = true, 1),
+            (() => c.IsSelected = true, 2),
+            (() => a.IsSelected = true, 3),
+            (() => b.IsSelected = false, 2),
+        };
+
+        foreach (var (act, expected) in steps)
+        {
+            act();
+            Assert.Equal(expected, ConnectionEntryWindow.ComputeSelectionSummary(shown).Count);
+        }
+        Assert.True(ConnectionEntryWindow.ComputeSelectionSummary(new[] { a, c }).AllSelected);
+    }
+
+    [Fact]
+    public void ComputeSelectionSummary_IgnoresTickedProfilesHiddenByFilter()
+    {
+        // Máy đã tick nhưng bị lọc ẩn (tìm kiếm / tab Gần đây) không tính — khớp với Thao tác hàng loạt chỉ lấy máy đang hiện.
+        var visibleTicked = MakeProfile("lubuntu", "192.168.21.22", isSelected: true, agentReachable: true);
+        var visibleUnticked = MakeProfile("ubuntu", "192.168.21.21", isSelected: false, agentReachable: true);
+        _ = MakeProfile("hidden", "192.168.21.99", isSelected: true, agentReachable: true);
+
+        var shown = new[] { visibleTicked, visibleUnticked };
+
+        Assert.Equal((1, false), ConnectionEntryWindow.ComputeSelectionSummary(shown));
+    }
+
     [Theory]
     [InlineData(0, 1, 1)]
     [InlineData(1, 1, 1)]
@@ -327,5 +447,79 @@ public class MultiRemoteTests
         var slots = new List<string?> { "a", null };
         Assert.False(MultiRemoteWindow.MoveSlot(slots, item, slot));
         Assert.Equal(new string?[] { "a", null }, slots);
+    }
+
+    [Theory]
+    [InlineData(false, true,  true,  false, false, true)]   // Alt+Tab quay lại / đổi tab / toggle sidebar → focus RemoteScreenControl
+    [InlineData(true,  true,  true,  false, false, false)]  // Cửa sổ đã đóng
+    [InlineData(false, false, true,  false, false, false)]  // Cửa sổ không active (đang mở dialog hoặc Alt+Tab đi)
+    [InlineData(false, true,  false, false, false, false)]  // Không có session mục tiêu
+    [InlineData(false, true,  true,  true,  false, false)]  // Session đã dispose (đóng cell trước khi UI post chạy)
+    [InlineData(false, true,  true,  false, true,  false)]  // Đang gõ trong TextBox (tìm kiếm / nhập hàng-cột)
+    public void ShouldAutoFocusRemoteControl_HandlesActivationLifecycleAndTextInputSafely(
+        bool isClosed,
+        bool isWindowActive,
+        bool hasTarget,
+        bool isTargetDisposed,
+        bool isTextInputFocused,
+        bool expected)
+    {
+        Assert.Equal(expected, MultiRemoteWindow.ShouldAutoFocusRemoteControl(
+            isClosed, isWindowActive, hasTarget, isTargetDisposed, isTextInputFocused));
+    }
+
+    // ── Check trùng IP khi thêm / sửa máy (ComputerEditWindow.ValidateHostDuplicate) ──
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void ValidateHostDuplicate_EmptyOrWhitespaceHost_ReturnsNull(string? host)
+    {
+        var existing = new[]
+        {
+            new ComputerProfile { Id = "p1", Name = "MAC-only", Host = "" },
+            new ComputerProfile { Id = "p2", Name = "Trạm 01", Host = "192.168.1.10" },
+        };
+
+        Assert.Null(ComputerEditWindow.ValidateHostDuplicate(host!, "new-id", existing));
+    }
+
+    [Theory]
+    [InlineData("192.168.1.10")]
+    [InlineData("  192.168.1.10  ")]
+    [InlineData("KIOSK-01.LOCAL")]
+    [InlineData("kiosk-01.local")]
+    public void ValidateHostDuplicate_MatchesExistingHostIgnoringCaseAndWhitespace(string candidateHost)
+    {
+        var existing = new[]
+        {
+            new ComputerProfile { Id = "p1", Name = "Trạm 01", Host = "192.168.1.10" },
+            new ComputerProfile { Id = "p2", Name = "Kiosk 01", Host = "Kiosk-01.local" },
+        };
+
+        string? error = ComputerEditWindow.ValidateHostDuplicate(candidateHost, "other-id", existing);
+
+        Assert.NotNull(error);
+        Assert.Contains(candidateHost.Trim(), error);
+    }
+
+    [Fact]
+    public void ValidateHostDuplicate_AllowsOwnProfileId_BlocksDifferentId()
+    {
+        var existing = new[]
+        {
+            new ComputerProfile { Id = "abc-123", Name = "Trạm 01", Host = "192.168.1.10" },
+        };
+
+        // Sửa chính máy đó (kể cả khác hoa/thường Id) → cho phép lưu
+        Assert.Null(ComputerEditWindow.ValidateHostDuplicate("192.168.1.10", "abc-123", existing));
+        Assert.Null(ComputerEditWindow.ValidateHostDuplicate("192.168.1.10", "ABC-123", existing));
+
+        // Máy khác dùng cùng IP → chặn và báo rõ tên máy trùng
+        string? error = ComputerEditWindow.ValidateHostDuplicate("192.168.1.10", "xyz-999", existing);
+        Assert.NotNull(error);
+        Assert.Contains("Trạm 01", error);
+        Assert.Contains("192.168.1.10", error);
     }
 }

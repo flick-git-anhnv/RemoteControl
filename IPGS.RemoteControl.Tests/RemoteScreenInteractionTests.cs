@@ -48,6 +48,15 @@ public class RemoteScreenInteractionTests
         Assert.Equal(expected, RemoteScreenControl.ShouldCaptureSystemKeys(isStreaming, windowActive, isTextInputFocused));
     }
 
+    [Theory]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(true, true, false, false, false)]
+    public void ShouldCaptureSystemKeys_RespectsControlActiveInMultiSession(
+        bool isStreaming, bool windowActive, bool isTextInputFocused, bool isControlActive, bool expected)
+    {
+        Assert.Equal(expected, RemoteScreenControl.ShouldCaptureSystemKeys(isStreaming, windowActive, isTextInputFocused, isControlActive));
+    }
+
     [Fact]
     public void SystemKeyHook_InterceptsWinPlusR_AndOtherWinCombos_ButPassesPlainKeys()
     {
@@ -100,5 +109,33 @@ public class RemoteScreenInteractionTests
 
         // Plain 'R' must NOT be treated as Win+R anymore
         Assert.False(hook.ProcessKeyEvent(0x52, isDown: true, isExtended: false, altDown: false, ctrlDown: false, out _, out _));
+    }
+
+    [Fact]
+    public void SystemKeyHook_NotInstalled_DoesNotSwallowWinKeyInControl()
+    {
+        using var hook = new WindowsSystemKeyHook((_, _, _) => { }, installHook: false)
+        {
+            IsCapturing = true
+        };
+
+        Assert.False(hook.IsHookInstalled);
+        Assert.False(RemoteScreenControl.ShouldSwallowWinKey(hook.IsHookInstalled, hook.IsCapturing, Key.LWin));
+        Assert.True(RemoteScreenControl.ShouldSwallowWinKey(isHookInstalled: true, isCapturing: true, Key.LWin));
+        Assert.True(RemoteScreenControl.ShouldSwallowWinKey(isHookInstalled: true, isCapturing: true, Key.RWin));
+        Assert.False(RemoteScreenControl.ShouldSwallowWinKey(isHookInstalled: true, isCapturing: false, Key.LWin));
+        Assert.False(RemoteScreenControl.ShouldSwallowWinKey(isHookInstalled: true, isCapturing: true, Key.R));
+    }
+
+    [Fact]
+    public void IsForegroundWindowMatch_BlocksCaptureOnlyWhenHostDiffersFromForeground()
+    {
+        var hostHwnd = new IntPtr(0x1234);
+        var otherHwnd = new IntPtr(0x5678);
+
+        Assert.True(WindowsSystemKeyHook.IsForegroundWindowMatch(IntPtr.Zero, otherHwnd));
+        Assert.True(WindowsSystemKeyHook.IsForegroundWindowMatch(hostHwnd, hostHwnd));
+        Assert.False(WindowsSystemKeyHook.IsForegroundWindowMatch(hostHwnd, otherHwnd));
+        Assert.False(WindowsSystemKeyHook.IsForegroundWindowMatch(hostHwnd, IntPtr.Zero));
     }
 }

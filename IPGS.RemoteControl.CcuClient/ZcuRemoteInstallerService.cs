@@ -340,25 +340,60 @@ namespace IPGS.RemoteControl.CcuClient
                 ssh.Connect();
 
                 RemoteOsType osType = DetectRemoteOs(ssh);
-                string json;
-                if (osType == RemoteOsType.Windows)
-                {
-                    const string winCfgPath = @"C:\Program Files\KztekWinAgent\appsettings.json";
-                    json = ExecuteCommand(ssh,
-                        $"powershell.exe -NoProfile -NonInteractive -Command \"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; if (Test-Path '{winCfgPath}') {{ Get-Content -Raw -Encoding UTF8 '{winCfgPath}' }}\"");
-                    if (string.IsNullOrWhiteSpace(json))
-                    {
-                        json = ExecuteCommand(ssh, $"cmd.exe /c type \"{winCfgPath}\" 2>nul");
-                    }
-                }
-                else
-                {
-                    json = ExecuteCommand(ssh, BuildReadConfigCommand(options.Username));
-                }
+                var config = ReadAgentConfigCore(ssh, osType, options.Username);
 
                 ssh.Disconnect();
-                return ParseAgentConfigJson(json);
+                return config;
             }, cancellationToken);
+        }
+
+        /// <summary>Kết quả "Kiểm tra &amp; lấy token": đăng nhập SSH được, HĐH máy đích, cấu hình agent (null = chưa cài).</summary>
+        public sealed record SshCheckResult(RemoteOsType Os, (int Port, string Token)? AgentConfig);
+
+        /// <summary>
+        /// Gộp "Kiểm tra SSH" + "Lấy token" trong MỘT lần kết nối: đăng nhập SSH (timeout <paramref name="connectTimeout"/>),
+        /// nhận diện HĐH, đọc Port/Token của Remote Agent đã cài. Sai mật khẩu / không kết nối được → ném ngoại lệ của SSH.NET.
+        /// </summary>
+        public Task<SshCheckResult> CheckSshAndReadAgentConfigAsync(SshInstallerOptions options, TimeSpan connectTimeout,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                ShellQuote.ValidateWindowsUsername(options.Username, nameof(options.Username));
+                using var ssh = CreateSshClient(options);
+                ssh.ConnectionInfo.Timeout = connectTimeout;
+                ssh.Connect();
+                try
+                {
+                    RemoteOsType osType = DetectRemoteOs(ssh);
+                    return new SshCheckResult(osType, ReadAgentConfigCore(ssh, osType, options.Username));
+                }
+                finally
+                {
+                    try { if (ssh.IsConnected) ssh.Disconnect(); } catch { /* đã đọc xong */ }
+                }
+            }, cancellationToken);
+        }
+
+        /// <summary>Đọc appsettings.json của agent trên phiên SSH đang mở (Windows / Linux x64 / ARM64) → (Port, Token) hoặc null.</summary>
+        private (int Port, string Token)? ReadAgentConfigCore(SshClient ssh, RemoteOsType osType, string username)
+        {
+            string json;
+            if (osType == RemoteOsType.Windows)
+            {
+                const string winCfgPath = @"C:\Program Files\KztekWinAgent\appsettings.json";
+                json = ExecuteCommand(ssh,
+                    $"powershell.exe -NoProfile -NonInteractive -Command \"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; if (Test-Path '{winCfgPath}') {{ Get-Content -Raw -Encoding UTF8 '{winCfgPath}' }}\"");
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    json = ExecuteCommand(ssh, $"cmd.exe /c type \"{winCfgPath}\" 2>nul");
+                }
+            }
+            else
+            {
+                json = ExecuteCommand(ssh, BuildReadConfigCommand(username));
+            }
+            return ParseAgentConfigJson(json);
         }
 
         /// <summary>
@@ -402,6 +437,131 @@ namespace IPGS.RemoteControl.CcuClient
                 ssh.Disconnect();
                 return status;
             }, cancellationToken);
+        }
+
+        /// <summary>Mô tả phạm vi "Gỡ remote" cho hộp xác nhận (dùng chung gỡ từng máy và gỡ hàng loạt).</summary>
+        public const string UninstallScopeDescription =
+            "Sẽ gỡ: service Remote Agent, thư mục agent, luật firewall cổng agent (Linux: thêm service CPU hiệu năng cao).\n" +
+            "Giữ nguyên: tự đăng nhập, khoá màn hình, .NET, gói hệ thống, cấu hình màn hình.";
+
+        /// <summary>Kết quả gỡ Remote Agent: nhật ký các bước + cổng agent còn mở hay không (kiểm tra từ máy remote).</summary>
+        public sealed record AgentUninstallResult(string Log, bool AgentPortStillOpen);
+
+        /// <summary>
+        /// Gỡ Remote Agent trên máy đích (tự nhận diện Windows / Linux x64 / ARM64 DRM): dừng + xoá service, thư mục agent,
+        /// luật firewall cổng agent, service CPU governor (Linux). GIỮ autologon, linger, khoá màn hình, .NET, gói hệ thống
+        /// và cấu hình màn hình GRUB/Xorg. Lỗi (sai SSH, sudo thất bại, gỡ Windows chưa xong) → ném ngoại lệ.
+        /// </summary>
+        public Task<AgentUninstallResult> UninstallAgentAsync(SshInstallerOptions options, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                ShellQuote.ValidateWindowsUsername(options.Username, nameof(options.Username));
+                int agentPort = options.AgentPort > 0 ? options.AgentPort : 17600;
+                var log = new StringBuilder();
+
+                using (var ssh = CreateSshClient(options))
+                {
+                    ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(10);
+                    ssh.Connect();
+                    try
+                    {
+                        if (DetectRemoteOs(ssh) == RemoteOsType.Windows)
+                        {
+                            var (winOut, winErr, winExit) = SshClientFactory.ExecuteWindowsPowerShell(
+                                ssh, BuildWindowsUninstallScript(), "agentuninstall", TimeSpan.FromSeconds(90));
+                            if (!winOut.Contains("UNINSTALL:OK", StringComparison.Ordinal))
+                                throw new InvalidOperationException(
+                                    "Gỡ WinAgent chưa xong (tài khoản SSH cần thuộc nhóm Administrators). " +
+                                    (SshClientFactory.SummarizeError(winErr) ?? $"mã thoát {winExit}"));
+                            log.AppendLine("✅ Đã gỡ WinAgent: service / scheduled task, thư mục cài, dữ liệu (chứng chỉ TLS, log), luật firewall.");
+                        }
+                        else
+                        {
+                            string username = ShellQuote.ValidateUsername(options.Username, nameof(options.Username));
+                            ExecuteCommand(ssh, BuildLinuxUninstallUserCommand(username));
+                            log.AppendLine("✅ Đã dừng + xoá service và thư mục Remote Agent của user.");
+
+                            bool isRoot = ExecuteCommand(ssh, "id -u").Trim() == "0";
+                            string rootScript = BuildLinuxUninstallRootScript(agentPort);
+                            int rc = isRoot
+                                ? ExecuteCommandDetailed(ssh, "sh -c " + ShellQuote.Quote(rootScript)).ExitStatus
+                                : RemoteAppInstallService.RunSudoCommand(ssh, "sudo -S -p '' sh -c " + ShellQuote.Quote(rootScript),
+                                    options.Password, log: null, silent: true,
+                                    commandTimeout: TimeSpan.FromSeconds(60), cancellationToken: cancellationToken);
+                            if (rc != 0)
+                                throw new InvalidOperationException(
+                                    $"Đã gỡ phần của user nhưng bước cần sudo thất bại (mã {rc}) — kiểm tra mật khẩu SSH có dùng được cho sudo.");
+                            log.AppendLine($"✅ Đã xoá luật firewall cổng {agentPort}, service CPU governor và service hệ thống ARM64 (nếu có).");
+                        }
+                    }
+                    finally
+                    {
+                        try { if (ssh.IsConnected) ssh.Disconnect(); } catch { /* đã xong */ }
+                    }
+                }
+
+                // Kiểm tra từ máy remote: cổng agent phải đóng.
+                Thread.Sleep(1000);
+                bool stillOpen = IsTcpPortOpen(options.Host, agentPort, 1500);
+                log.AppendLine(stillOpen
+                    ? $"⚠️ Cổng {agentPort} trên máy đích vẫn mở — có thể còn tiến trình agent, hãy khởi động lại máy đích rồi kiểm tra."
+                    : $"✅ Cổng {agentPort} trên máy đích đã đóng.");
+                return new AgentUninstallResult(log.ToString().TrimEnd(), stillOpen);
+            }, cancellationToken);
+        }
+
+        /// <summary>Phần gỡ chạy bằng chính user SSH (không sudo): service user + thư mục agent Linux x64 (đúng đường dẫn bộ cài ghi).</summary>
+        internal static string BuildLinuxUninstallUserCommand(string username)
+        {
+            string safeUser = ShellQuote.ValidateUsername(username, nameof(username));
+            return "export XDG_RUNTIME_DIR=/run/user/$(id -u); " +
+                   "systemctl --user disable --now ipgs-remote-agent.service 2>/dev/null || true; " +
+                   $"rm -f /home/{safeUser}/.config/systemd/user/ipgs-remote-agent.service; " +
+                   "systemctl --user daemon-reload 2>/dev/null || true; " +
+                   $"rm -rf /home/{safeUser}/ipgs/remote-agent /tmp/ipgs-offline";
+        }
+
+        /// <summary>
+        /// Phần gỡ cần root (chạy trong <c>sh -c</c>, MỘT lần sudo): service hệ thống + thư mục ARM64 DRM (nếu có),
+        /// luật ufw cổng agent (có hoặc không kèm comment), service CPU governor của bộ cài x64.
+        /// </summary>
+        internal static string BuildLinuxUninstallRootScript(int agentPort)
+            => "systemctl disable --now ipgs-remote-agent.service 2>/dev/null || true; " +
+               $"rm -f {ArmDrmSystemdUnitPath}; rm -rf {ArmDrmDefaultInstallDir}; " +
+               "if command -v ufw >/dev/null 2>&1; then " +
+               $"ufw delete allow {agentPort}/tcp >/dev/null 2>&1 || true; " +
+               $"ufw delete allow {agentPort}/tcp comment 'IPGS Remote Agent' >/dev/null 2>&1 || true; fi; " +
+               "systemctl disable --now ipgs-cpu-performance.service 2>/dev/null || true; " +
+               "rm -f /etc/systemd/system/ipgs-cpu-performance.service; " +
+               "systemctl daemon-reload; true";
+
+        /// <summary>Script PowerShell gỡ WinAgent (như <c>install-win-agent.ps1 -Uninstall</c> + xoá thư mục dữ liệu ProgramData).</summary>
+        internal static string BuildWindowsUninstallScript()
+            => "$ErrorActionPreference = 'Continue'\n" +
+               $"$name = '{WindowsScheduledTaskName}'\n" +
+               $"$proc = '{Path.GetFileNameWithoutExtension(WindowsAgentExeName)}'\n" +
+               "if (Get-Service -Name $name -ErrorAction SilentlyContinue) { Stop-Service -Name $name -Force -ErrorAction SilentlyContinue; & sc.exe delete $name | Out-Null }\n" +
+               "Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue\n" +
+               "Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue\n" +
+               "Get-Process -Name $proc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n" +
+               "Start-Sleep -Milliseconds 800\n" +
+               "Remove-NetFirewallRule -DisplayName 'Kztek WinAgent' -ErrorAction SilentlyContinue\n" +
+               $"$dirs = @('{WindowsDefaultInstallDir}', (Join-Path $env:ProgramData 'KztekWinAgent'))\n" +
+               "foreach ($d in $dirs) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }\n" +
+               "if ((Get-Process -Name $proc -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $dirs[0])) { Write-Output 'UNINSTALL:INCOMPLETE' } else { Write-Output 'UNINSTALL:OK' }";
+
+        private static bool IsTcpPortOpen(string host, int port, int timeoutMs)
+        {
+            try
+            {
+                using var tcp = new System.Net.Sockets.TcpClient();
+                return tcp.ConnectAsync(host, port).Wait(timeoutMs) && tcp.Connected;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public Task InstallZcuAgentAsync(SshInstallerOptions options, Action<string, double>? onProgress = null, CancellationToken cancellationToken = default)
@@ -594,6 +754,10 @@ namespace IPGS.RemoteControl.CcuClient
                 publishDir = ResolveOrBuildZcuAgentBinaries(Report);
             }
 
+            // G052: ghi nhận desktop/panel LXQt đang chạy TRƯỚC khi stop agent — agent bản cũ giữ chúng trong cgroup của
+            // service nên stop/restart là chết theo (màn hình đen tới khi reboot); cài xong bật lại đúng cái đã mất.
+            string lxqtShellBeforeStop = ExecuteCommand(ssh, LxqtShellRestorer.BuildProbeCommand());
+
             if (!string.IsNullOrEmpty(publishDir) && Directory.Exists(publishDir))
             {
                 Report("📤 [5/8] Đang tải các tệp thực thi Remote Agent lên máy đích qua SFTP...", 75);
@@ -783,6 +947,12 @@ WantedBy=multi-user.target".Replace("\r", "");
             }
 
             ExecuteCommand(ssh, systemdUserEnv + "systemctl --user restart ipgs-remote-agent.service || true");
+            string? lxqtRestoreCmd = LxqtShellRestorer.BuildRestoreCommand(username, lxqtShellBeforeStop);
+            if (lxqtRestoreCmd is not null
+                && LinuxVirtualDisplayCleaner.HasOutputMarker(ExecuteCommand(ssh, lxqtRestoreCmd), LxqtShellRestorer.RestoredMarker))
+            {
+                Report("🖼️ Đã bật lại desktop/panel LXQt bị dừng theo Remote Agent cũ (tránh màn hình đen sau khi cài lại).", 99);
+            }
             var activeCheck = ExecuteCommand(ssh, systemdUserEnv + "systemctl --user is-active ipgs-remote-agent.service || echo 'inactive'");
             string activeStatus = activeCheck.Trim();
 

@@ -367,6 +367,11 @@ public static partial class HeadlessResolutionAdapter
             "uid=$(id -u)",
             "export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$uid}\"",
             "sysenv=$(systemctl --user show-environment 2>/dev/null || true)",
+            "for k in XDG_CONFIG_DIRS XDG_DATA_DIRS XDG_MENU_PREFIX XDG_SESSION_DESKTOP XDG_CONFIG_HOME XDG_DATA_HOME QT_QPA_PLATFORMTHEME; do",
+            "  v=$(printf '%s\\n' \"$sysenv\" | sed -n \"s/^${k}=//p\" | head -n1)",
+            "  [ -n \"$v\" ] && export \"${k}=${v}\" || true",
+            "done",
+            "export XDG_MENU_PREFIX=\"${XDG_MENU_PREFIX:-lxqt-}\"",
             "if [ -z \"${DISPLAY:-}\" ]; then",
             "  DISPLAY=$(printf '%s\\n' \"$sysenv\" | sed -n 's/^DISPLAY=//p' | head -n1)",
             "fi",
@@ -387,12 +392,31 @@ public static partial class HeadlessResolutionAdapter
             "fi");
     }
 
+    /// <summary>
+    /// Script làm mới <c>pcmanfm-qt --desktop</c> + <c>lxqt-panel</c>.
+    /// <para>
+    /// G052: desktop/panel mới PHẢI chạy trong scope systemd riêng (<c>systemd-run --user --scope</c>), không được là
+    /// tiến trình con nằm trong cgroup của <c>ipgs-remote-agent.service</c>: khi agent bị stop/restart ("Cài lại remote",
+    /// "Khởi động lại Remote Agent", crash) systemd giết sạch cgroup của unit → desktop + panel chết theo, lxqt-session
+    /// không biết để bật lại → máy đích headless chỉ còn nền đen (cửa sổ remote đen) tới khi reboot.
+    /// Không có <c>systemd-run</c> / user manager không nhận lệnh → lùi về <c>nohup</c> như cũ.
+    /// </para>
+    /// </summary>
     internal static string BuildLxqtRefreshBashScript()
     {
         return string.Join("\n",
             BuildX11AndDbusEnvPrelude(),
             "export XDG_CURRENT_DESKTOP=\"${XDG_CURRENT_DESKTOP:-LXQt}\"",
             "export QT_QPA_PLATFORM=\"${QT_QPA_PLATFORM:-xcb}\"",
+            "use_scope=0",
+            "if command -v systemd-run >/dev/null 2>&1 && timeout 2 systemd-run --user --scope --quiet -- true >/dev/null 2>&1; then use_scope=1; fi",
+            "launch_detached() {",
+            "  if [ \"$use_scope\" = \"1\" ]; then",
+            "    nohup systemd-run --user --scope --quiet -- \"$@\" >/dev/null 2>&1 </dev/null &",
+            "  else",
+            "    nohup \"$@\" >/dev/null 2>&1 </dev/null &",
+            "  fi",
+            "}",
             "old_pcman=$(pgrep -u \"$uid\" -x pcmanfm-qt 2>/dev/null | tr '\\n' ' ' || true)",
             "old_panel=$(pgrep -u \"$uid\" -x lxqt-panel 2>/dev/null | tr '\\n' ' ' || true)",
             "timeout 2 pcmanfm-qt --desktop-off >/dev/null 2>&1 || true",
@@ -409,11 +433,19 @@ public static partial class HeadlessResolutionAdapter
             "  i=$((i+1))",
             "done",
             "sleep 0.3",
-            "if ! pgrep -u \"$uid\" -x pcmanfm-qt >/dev/null 2>&1; then",
-            "  nohup pcmanfm-qt --desktop --profile=lxqt >/dev/null 2>&1 </dev/null &",
+            "is_autostart_hidden() {",
+            "  for f in \"$@\"; do",
+            "    if [ -f \"$HOME/.config/autostart/$f\" ] && grep -qi '^Hidden=true' \"$HOME/.config/autostart/$f\"; then",
+            "      return 0",
+            "    fi",
+            "  done",
+            "  return 1",
+            "}",
+            "if ! is_autostart_hidden lxqt-desktop.desktop pcmanfm-qt-desktop-pref.desktop && ! pgrep -u \"$uid\" -x pcmanfm-qt >/dev/null 2>&1; then",
+            "  launch_detached pcmanfm-qt --desktop --profile=lxqt",
             "fi",
-            "if ! pgrep -u \"$uid\" -x lxqt-panel >/dev/null 2>&1; then",
-            "  nohup lxqt-panel >/dev/null 2>&1 </dev/null &",
+            "if ! is_autostart_hidden lxqt-panel.desktop lxqtpanel.desktop && ! pgrep -u \"$uid\" -x lxqt-panel >/dev/null 2>&1; then",
+            "  launch_detached lxqt-panel",
             "fi");
     }
 

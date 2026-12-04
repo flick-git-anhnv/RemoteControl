@@ -113,9 +113,12 @@
     <Setter Property="Padding" Value="14,0" />
     <Setter Property="Height" Value="36" />
   </Style>
+  <Style Selector="kz|KzButton:not(.kz-btn-primary):not(.kz-btn-accent):not(.kz-btn-secondary):not(.kz-btn-ghost):not(.kz-btn-danger):pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
   <Style Selector="kz|KzButton:not(.kz-btn-primary):not(.kz-btn-accent):not(.kz-btn-secondary):not(.kz-btn-ghost):not(.kz-btn-danger):pointerover /template/ Border#PART_Border">
-    <Setter Property="Background" Value="{DynamicResource kz.brush.navy.100}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.300}" />
+    <Setter Property="Background" Value="#EEF0F8" />
+    <Setter Property="BorderBrush" Value="#9E96C7" />
   </Style>
 
   <Style Selector="kz|KzButton.kz-primary">
@@ -123,15 +126,21 @@
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.white}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.900}" />
   </Style>
+  <Style Selector="kz|KzButton.kz-primary:pointerover">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
   <Style Selector="kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
-    <Setter Property="Background" Value="{DynamicResource kz.brush.navy.hover}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.hover}" />
+    <Setter Property="Background" Value="#372B7A" />
+    <Setter Property="BorderBrush" Value="#372B7A" />
   </Style>
 
   <Style Selector="kz|KzButton.kz-accent">
     <Setter Property="Background" Value="{DynamicResource kz.brush.cta}" />
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.white}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.cta}" />
+  </Style>
+  <Style Selector="kz|KzButton.kz-accent:pointerover">
+    <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="kz|KzButton.kz-accent:pointerover /template/ Border#PART_Border">
     <Setter Property="Background" Value="{DynamicResource kz.brush.cta.hover}" />
@@ -144,9 +153,12 @@
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.divider}" />
   </Style>
+  <Style Selector="kz|KzButton.kz-outline:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
   <Style Selector="kz|KzButton.kz-outline:pointerover /template/ Border#PART_Border">
-    <Setter Property="Background" Value="{DynamicResource kz.brush.navy.100}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.300}" />
+    <Setter Property="Background" Value="#EEF0F8" />
+    <Setter Property="BorderBrush" Value="#9E96C7" />
     <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
   </Style>
 
@@ -154,6 +166,9 @@
     <Setter Property="Background" Value="{DynamicResource kz.brush.navy.700}" />
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.white}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.700}" />
+  </Style>
+  <Style Selector="kz|KzButton.kz-danger:pointerover">
+    <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="kz|KzButton.kz-danger:pointerover /template/ Border#PART_Border">
     <Setter Property="Background" Value="{DynamicResource kz.brush.navy.900}" />
@@ -164,6 +179,9 @@
     <Setter Property="Background" Value="{DynamicResource kz.brush.success.text}" />
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.white}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.success.text}" />
+  </Style>
+  <Style Selector="kz|KzButton.kz-success:pointerover">
+    <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="kz|KzButton.kz-success:pointerover /template/ Border#PART_Border">
     <Setter Property="Background" Value="#166534" />
@@ -180,9 +198,12 @@
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.700}" />
     <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.divider}" />
   </Style>
+  <Style Selector="kz|KzButton.icon:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
   <Style Selector="kz|KzButton.icon:pointerover /template/ Border#PART_Border">
-    <Setter Property="Background" Value="{DynamicResource kz.brush.navy.100}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.navy.300}" />
+    <Setter Property="Background" Value="#EEF0F8" />
+    <Setter Property="BorderBrush" Value="#9E96C7" />
     <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
   </Style>
 
@@ -192,9 +213,12 @@
     <Setter Property="Foreground" Value="White" />
     <Setter Property="BorderBrush" Value="#47FFFFFF" />
   </Style>
+  <Style Selector="kz|KzButton.on-dark:pointerover">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
   <Style Selector="kz|KzButton.on-dark:pointerover /template/ Border#PART_Border">
-    <Setter Property="Background" Value="#14FFFFFF" />
-    <Setter Property="BorderBrush" Value="#66FFFFFF" />
+    <Setter Property="Background" Value="#29FFFFFF" />
+    <Setter Property="BorderBrush" Value="#99FFFFFF" />
     <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
   </Style>
 
@@ -234,13 +258,33 @@
     <Setter Property="Padding" Value="12,0" />
   </Style>
 
-  <!-- ── Tab ──────────────────────────────────────────────────── -->
+  <!-- ── Tab & Danh sách ──────────────────────────────────────── -->
   <Style Selector="TabItem">
     <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.text.muted}" />
   </Style>
+  <Style Selector="TabItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
+  <Style Selector="TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
   <Style Selector="TabItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
+  <Style Selector="TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
+  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#EEF0F8" />
+  </Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#EEF0F8" />
+    <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#E3E6F4" />
     <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
   </Style>
 </Styles>

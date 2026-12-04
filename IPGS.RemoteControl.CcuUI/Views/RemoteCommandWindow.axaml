@@ -94,7 +94,7 @@
           <!-- Hint Alert -->
           <Border Grid.Row="0" Classes="hint" Margin="0,0,0,8">
             <StackPanel Orientation="Vertical" Spacing="4">
-              <TextBlock Text="Quản lý File SFTP: Duyệt file trên máy đích dạng danh sách tương tự File Explorer. Hỗ trợ sắp xếp cột, lọc file trực tiếp và Kéo/Thả (Drag &amp; Drop) file từ máy cá nhân lên máy đích." TextWrapping="Wrap" FontSize="12"/>
+              <TextBlock Text="Quản lý File SFTP: Duyệt file trên máy đích dạng danh sách tương tự File Explorer. Hỗ trợ sắp xếp cột, lọc file trực tiếp, Kéo/Thả (Drag &amp; Drop) file từ máy cá nhân lên máy đích, và bấm đúp vào file (hoặc nút 'Mở/Sửa') để xem / sửa nội dung file văn bản ngay trên máy đích." TextWrapping="Wrap" FontSize="12"/>
               <TextBlock Text="Đồng Bộ &amp; Chuyển tiếp: Bấm 'Sync' để đối chiếu và đẩy file thay đổi lên máy đích, hoặc bấm '>_ CMD tại đây' để mở ngay Terminal vào thư mục hiện hành." TextWrapping="Wrap" FontSize="12"/>
             </StackPanel>
           </Border>
@@ -109,6 +109,7 @@
                <kz:KzButton x:Name="PART_BtnFileSync" Classes="kz-outline" ToolTip.Tip="Chọn 1 thư mục trên máy này: đẩy các file mới/thay đổi (chỉ cấp đầu, không xoá) lên thư mục đang mở trên máy đích"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.git-compare}" /><TextBlock Text="Đồng bộ lên máy đích" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnFileUpload" Classes="kz-outline" ToolTip.Tip="Tải file từ máy tính của bạn lên thư mục hiện tại trên máy đích (Có thể kéo thả)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.upload}" /><TextBlock Text="Tải lên" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnFileDownload" Classes="kz-outline" ToolTip.Tip="Tải file/thư mục đang chọn từ máy đích về máy tính của bạn"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.download}" /><TextBlock Text="Tải về" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
+               <kz:KzButton x:Name="PART_BtnFileEdit" Classes="kz-outline" ToolTip.Tip="Mở file văn bản đang chọn để xem / sửa trực tiếp trên máy đích (hoặc bấm đúp vào file). Linux tự dùng sudo khi cần"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.pencil}" /><TextBlock Text="Mở/Sửa" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnFileDelete" Classes="kz-danger" ToolTip.Tip="Xóa các file/thư mục đang chọn khỏi máy đích (Delete)"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.trash}" /><TextBlock Text="Xóa" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
                <kz:KzButton x:Name="PART_BtnOpenTerminalHere" Classes="kz-primary" ToolTip.Tip="Mở tab Console tại thư mục này" Click="OnOpenTerminalHereClick"><StackPanel Orientation="Horizontal" Spacing="6"><controls:LucideIcon Data="{StaticResource ic.terminal}" /><TextBlock Text="CMD tại đây" VerticalAlignment="Center" /></StackPanel></kz:KzButton>
             </StackPanel>

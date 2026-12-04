@@ -33,6 +33,9 @@
     <Style Selector="ListBox#PART_ComputerListBox ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#F5F3FA" />
     </Style>
+    <Style Selector="ListBox#PART_ComputerListBox ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#EFEBF8" />
+    </Style>
     <!-- Bộ lọc dạng segmented: tab đang chọn được code-behind gắn class kz-primary -->
     <Style Selector="Border.seg kz|KzButton">
       <Setter Property="Height" Value="30" />
@@ -49,9 +52,19 @@
     <Style Selector="Border.seg kz|KzButton.kz-primary /template/ Border#PART_Border">
       <Setter Property="BoxShadow" Value="0 1 2 0 #1F251C53" />
     </Style>
-    <Style Selector="Border.seg kz|KzButton:pointerover /template/ Border#PART_Border">
-      <Setter Property="Background" Value="#80FFFFFF" />
+    <Style Selector="Border.seg kz|KzButton:not(.kz-primary):pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+    </Style>
+    <Style Selector="Border.seg kz|KzButton:not(.kz-primary):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#DDE0EE" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+    <Style Selector="Border.seg kz|KzButton.kz-primary:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource kz.brush.navy.900}" />
+    </Style>
+    <Style Selector="Border.seg kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BoxShadow" Value="0 1 2 0 #1F251C53" />
     </Style>
     <Style Selector="Border.status-pill">
       <Setter Property="Background" Value="#F1F0F6" />
@@ -84,16 +97,16 @@
           <TextBlock Classes="h-sub" Text="Quản lý &amp; điều khiển máy đích (Linux / Windows)" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <kz:KzButton x:Name="PART_BtnScanNetwork" Classes="on-dark" ToolTip.Tip="Quét mạng LAN để tìm máy đã cài Remote Agent">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <controls:LucideIcon Data="{StaticResource ic.scan-search}" />
-              <TextBlock Text="Quét mạng" VerticalAlignment="Center" />
-            </StackPanel>
-          </kz:KzButton>
           <kz:KzButton x:Name="PART_BtnMultiRemote" Classes="on-dark" ToolTip.Tip="Xem/điều khiển nhiều máy cùng lúc — mở các máy đã tick chọn trong danh sách">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <controls:LucideIcon Data="{StaticResource ic.layout-grid}" />
               <TextBlock Text="Remote nhiều máy" VerticalAlignment="Center" />
+            </StackPanel>
+          </kz:KzButton>
+          <kz:KzButton x:Name="PART_BtnBulkAdd" Classes="on-dark" ToolTip.Tip="Thêm nhiều máy theo dải IP hoặc số lượng — có quét SSH / Remote, nhập SSH và lấy token cho từng máy">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource ic.list}" />
+              <TextBlock Text="Thêm nhiều máy" VerticalAlignment="Center" />
             </StackPanel>
           </kz:KzButton>
           <kz:KzButton x:Name="PART_BtnAddComputer" Classes="kz-accent">
@@ -282,6 +295,10 @@
                                     IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.rotate-ccw}" /></MenuItem.Icon>
                           </MenuItem>
+                          <MenuItem Header="Gỡ remote" Tag="{Binding}" Click="OnItemUninstallAgentClick"
+                                    IsEnabled="{Binding SshReachable, Converter={StaticResource NullableBoolIsTrueConverter}}">
+                            <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.circle-x}" /></MenuItem.Icon>
+                          </MenuItem>
                           <Separator />
                           <MenuItem Header="Sửa thông tin" Tag="{Binding}" Click="OnItemEditClick">
                             <MenuItem.Icon><controls:LucideIcon Data="{StaticResource ic.pencil}" /></MenuItem.Icon>
@@ -314,7 +331,7 @@
                      FontSize="15"
                      FontWeight="SemiBold"
                      HorizontalAlignment="Center"/>
-          <TextBlock Text="Bấm 'Thêm máy' hoặc 'Quét mạng' để thêm máy đích."
+          <TextBlock Text="Bấm 'Thêm máy' hoặc 'Thêm nhiều máy' để thêm máy đích."
                      Classes="muted"
                      HorizontalAlignment="Center"/>
         </StackPanel>
@@ -323,9 +340,16 @@
 
     <!-- ── Thanh thao tác hàng loạt ────────────────────────────── -->
     <Border Grid.Row="4" x:Name="PART_BulkActionBar" Background="{DynamicResource kz.brush.navy.900}" CornerRadius="10" Margin="24,12,24,0" Padding="16,8,8,8" IsVisible="False">
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
         <TextBlock Grid.Column="0" x:Name="PART_BulkActionText" Text="Đã chọn 0 máy tính" Foreground="White" VerticalAlignment="Center" FontWeight="SemiBold"/>
-        <kz:KzButton Grid.Column="1" Classes="kz-accent" Click="OnBulkActionClick"
+        <kz:KzButton Grid.Column="1" Classes="kz-danger" Click="OnBulkDeleteClick" Margin="0,0,8,0"
+                     ToolTip.Tip="Xóa các máy đã chọn khỏi danh sách (Remote Agent trên máy đích KHÔNG bị gỡ)">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:LucideIcon Data="{StaticResource ic.trash}" />
+            <TextBlock Text="Xóa máy đã chọn" VerticalAlignment="Center" />
+          </StackPanel>
+        </kz:KzButton>
+        <kz:KzButton Grid.Column="2" Classes="kz-accent" Click="OnBulkActionClick"
                      ToolTip.Tip="Chạy lệnh / upload / cài app / cài &amp; restart Agent cho các máy đã chọn">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <controls:LucideIcon Data="{StaticResource ic.layout-grid}" />

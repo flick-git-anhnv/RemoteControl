@@ -1,12 +1,12 @@
 # Hệ Thống Remote Control CCU–ZCU — Hướng Dẫn Sử Dụng
 
-**Phiên bản:** 1.1 — Bổ sung tính năng remote mới (agent 1.2)
-**Ngày cập nhật:** 2026-09-29
+**Phiên bản:** 2.0 — Hỗ trợ CCU Windows/Linux, Multi-Remote Sidebar, Kiosk 3 HĐH & ARM64 DRM
+**Ngày cập nhật:** 2026-12-03
 **Biên soạn:** KZTEK Documentation Team
 
-> Phiên bản 1.1 bổ sung các tính năng remote mới (cần **ZcuAgent 1.2 trở lên**): cuộn chuột, nút Ctrl+Alt+Del, phím vật lý, clipboard hai chiều tự động, chọn màn hình, truyền file, mã hóa TLS và tự điều chỉnh chất lượng hình. Các mục mới (5.1.7–5.1.10, 13.6) hiện mô tả bằng lời — ảnh minh họa sẽ được bổ sung sau khi kiểm thử trên máy thật.
+> Tài liệu hướng dẫn sử dụng đầy đủ cho **Phiên bản 2.0**, áp dụng cho phần mềm trung tâm **CCU** chạy trên cả **Windows x64** và **Linux x64** (`bash ./run-ccu.sh`), cùng **3 dòng máy đích**: **ZCU Linux (Ubuntu GNOME / Lubuntu LXQt)**, **Máy đích Windows 10/11 (`WinAgent` / `KztekWinSetup`)** và **Board Linux ARM64 DRM (`ArmDrmAgent`)**.
 >
-> Tài liệu gồm 75 hình minh họa chụp trực tiếp từ phần mềm thật. Các giá trị IP, tên máy, Token xuất hiện trong ảnh chỉ mang tính minh họa — thay bằng thông tin thật của hệ thống bạn.
+> Các giá trị IP, tên máy, Token xuất hiện trong ảnh chỉ mang tính minh họa — thay bằng thông tin thật của hệ thống bạn.
 
 ---
 
@@ -18,19 +18,20 @@
    - 1.3 Thuật ngữ & quy ước
    - 1.4 Sơ đồ tổng quan hoạt động
 2. [Yêu cầu hệ thống](#2-yêu-cầu-hệ-thống)
-   - 2.1 Máy CCU (Windows)
-   - 2.2 Máy ZCU (Ubuntu 22.04)
+   - 2.1 Máy CCU (Windows x64 & Linux x64)
+   - 2.2 Máy đích (Ubuntu / Lubuntu, Windows 10/11, ARM64 DRM)
    - 2.3 Mạng & cổng kết nối
 
 **PHẦN 1 — SỬ DỤNG PHẦN MỀM CCU (dành cho Người vận hành)**
 
 3. [Bắt đầu với ứng dụng CCU](#3-bắt-đầu-với-ứng-dụng-ccu)
-   - 3.1 Khởi động ứng dụng
+   - 3.1 Khởi động ứng dụng (Windows & Linux)
    - 3.2 Màn hình chính — Danh sách máy tính
 4. [Quản lý danh sách máy tính](#4-quản-lý-danh-sách-máy-tính)
-   - 4.1 Thêm máy tính mới / Sửa thông tin máy
-   - 4.2 Quét mạng tìm máy ZCU tự động
-   - 4.3 Xóa máy khỏi danh sách
+   - 4.1 Thêm máy tính mới / Sửa thông tin máy (+ cảnh báo trùng IP)
+   - 4.2 Thêm nhiều máy theo dải IP (4 bước)
+   - 4.3 Quét mạng tìm máy tự động
+   - 4.4 Xóa máy khỏi danh sách
 5. [Điều khiển màn hình từ xa](#5-điều-khiển-màn-hình-từ-xa)
    - 5.1 Kết nối và xem màn hình một máy (gồm 5.1.7 Phím tắt & phím vật lý, 5.1.8 Chọn màn hình, 5.1.9 Gửi/nhận file, 5.1.10 Chất lượng hình tự điều chỉnh)
    - 5.2 Điều khiển nhiều máy cùng lúc — Multi-Remote Dashboard
@@ -88,12 +89,12 @@ Phụ lục A — Ghi chú về ảnh minh họa
 
 ### 1.1 Hệ thống Remote Control CCU–ZCU là gì
 
-Hệ thống Remote Control CCU–ZCU của KZTEK cho phép một máy trung tâm (**CCU** — chạy Windows) theo dõi và điều khiển từ xa nhiều máy trạm (**ZCU** — chạy Ubuntu Linux) trong cùng mạng LAN. Từ phần mềm CCU, bạn có thể:
+Hệ thống Remote Control CCU–ZCU của KZTEK cho phép một máy trung tâm (**CCU** — chạy **Windows x64** hoặc **Linux x64**) theo dõi và điều khiển từ xa nhiều máy trạm (**ZCU** chạy Ubuntu/Lubuntu, **máy Windows 10/11**, hoặc **board Linux ARM64 DRM**) trong cùng mạng LAN hoặc qua VPN. Từ phần mềm CCU, bạn có thể:
 
-- Xem và điều khiển màn hình máy ZCU như đang ngồi trực tiếp trước máy.
-- Theo dõi nhiều máy cùng lúc trên một màn hình dạng lưới.
-- Gửi/nhận file, chạy lệnh, giám sát CPU/RAM/ổ cứng của từng máy.
-- Cài đặt và cấu hình máy ZCU từ xa mà không cần đến tận nơi.
+- Xem và điều khiển màn hình máy đích như đang ngồi trực tiếp trước máy (hỗ trợ phím ảo, phím vật lý, chọn màn hình, TLS, HUD hiệu năng mạng).
+- Theo dõi nhiều máy cùng lúc trên lưới **Tự động**, **2x2**, **3x3**, lưới tùy chỉnh hoặc **Thẻ Tab** kèm thanh **Danh sách máy** bên phải.
+- Duyệt & truyền file hai khung, chạy lệnh SSH, giám sát CPU/RAM/ổ cứng và thao tác hàng loạt.
+- Cài đặt Remote Agent (tự nhận diện HĐH, tự tắt màn hình ảo `eDP-1` trên Linux) và thiết lập chế độ **Kiosk** cho cả 3 hệ điều hành (Ubuntu GNOME, Lubuntu LXQt, Windows 10/11).
 
 ### 1.2 Tài liệu này dành cho ai — bạn nên đọc phần nào
 
@@ -124,50 +125,41 @@ Quy ước trình bày trong tài liệu:
 
 ### 1.4 Sơ đồ tổng quan hoạt động
 
-```
-                       Mạng LAN nội bộ
-┌───────────────┐   cổng 17600 (điều khiển màn hình)   ┌───────────────┐
-│               │──────────────────────────────────────▶│  Máy ZCU #1   │
-│   Máy CCU     │   cổng 22 (SSH: file, lệnh, cài đặt)  │ (Ubuntu 22.04)│
-│  (Windows)    │──────────────────────────────────────▶│  + ZcuAgent   │
-│ Phần mềm CCU  │                                       └───────────────┘
-│               │──────────────────────────────────────▶  Máy ZCU #2 ...
-└───────────────┘──────────────────────────────────────▶  Máy ZCU #N
-```
+![Sơ đồ kiến trúc tổng quan hệ thống KZTEK Remote Control v2.0](screenshots/architecture-overview-v2.png)
+*Hình 0: Sơ đồ kiến trúc tổng quan hệ thống KZTEK Remote Control v2.0 — CCU (Windows/Linux) kết nối tới 3 nhóm máy đích qua TCP 17600 (TLS), TCP 22 (SSH/SFTP) và UDP 9 (WoL)*
 
-Một máy CCU quản lý được nhiều máy ZCU. Mỗi máy ZCU cần cài ZcuAgent (xem Phần 2) và tốt nhất có thêm SSH server để dùng đầy đủ chức năng quản trị.
+Một máy CCU quản lý được nhiều máy đích thuộc cả 3 nhóm nền tảng. Mỗi máy đích cần cài Remote Agent tương ứng (`ZcuAgent`, `WinAgent` hoặc `ArmDrmAgent`) và nên bật SSH server để sử dụng đầy đủ các tính năng quản trị từ xa.
 
 ---
 
 ## 2. Yêu cầu hệ thống
 
-### 2.1 Máy CCU (Windows)
+### 2.1 Máy CCU (Windows x64 & Linux x64)
 
-| Thành phần | Yêu cầu tối thiểu |
-|---|---|
-| Hệ điều hành | Windows 10 / Windows 11 |
-| Môi trường chạy | .NET 8 Desktop Runtime |
-| Màn hình | Độ phân giải từ 1366×768 (khuyến nghị 1920×1080 khi xem nhiều máy) |
-| Mạng | Kết nối LAN ổn định tới các máy ZCU |
-| Phần mềm | `IPGS.RemoteControl.CcuUI` (bản phát hành do KZTEK cung cấp) |
+| Nền tảng | Yêu cầu tối thiểu | Ghi chú gói bàn giao |
+|---|---|---|
+| **Windows x64** (`win-x64`) | Windows 10 / Windows 11 (64-bit), **.NET 8 Runtime (x64)** (`dotnet --list-runtimes`), màn hình từ 1366×768 (khuyến nghị 1920×1080) | Chạy `IPGS.RemoteControl.CcuUI.exe` (~350.5 MB). Danh sách máy lưu tại `%APPDATA%\iPGS\RemoteControl\profiles.json` |
+| **Linux x64** (`linux-x64`) | Ubuntu 22.04/24.04 hoặc Lubuntu x64 có môi trường đồ họa (**X11 / Wayland**). **Không cần cài sẵn .NET** (gói self-contained) | Chạy `bash ./run-ccu.sh` (~316.1 MB). Danh sách máy lưu tại `~/.config/iPGS/RemoteControl/profiles.json` |
 
-### 2.2 Máy ZCU (Ubuntu 22.04)
+> **Lưu ý:** Mật khẩu SSH và Token được mã hóa theo từng máy (DPAPI trên Windows). Không chép file `profiles.json` từ máy Windows sang máy Linux hoặc máy Windows khác vì không giải mã được — hãy nhập lại hoặc dùng nút **Lấy token của máy đích** trên máy mới.
 
-| Thành phần | Yêu cầu |
-|---|---|
-| Hệ điều hành | Ubuntu 22.04 |
-| Phiên làm việc | X11 (Ubuntu on Xorg) — không dùng Wayland (chi tiết tại chương 11) |
-| Phần mềm | ZcuAgent (cài theo Phần 2) |
-| Khuyến nghị | `openssh-server` đã cài và đang bật — bắt buộc nếu muốn dùng Quản lý File, chạy lệnh, cài đặt từ xa |
+### 2.2 Máy đích (3 dòng thiết bị được hỗ trợ)
+
+| Nhóm máy đích | Hệ điều hành & môi trường | Agent & cách cài |
+|---|---|---|
+| **ZCU Linux (x64)** | Ubuntu Desktop 22.04/24.04 (GNOME Shell — phiên **X11 / Xorg**) hoặc Lubuntu (LXQt/Openbox) | `ZcuAgent` — cài từ xa qua nút **Cài remote** hoặc script `setup-zcu-agent.sh` |
+| **Máy đích Windows** | Windows 10 / Windows 11 (64-bit) | `WinAgent` — cài từ xa qua nút **Cài remote** (SSH) hoặc bộ cài USB `KztekWinSetup` |
+| **Board Linux ARM64** | Linux ARM64 dùng trực tiếp **DRM/KMS** (không cần X11/Wayland) | `ArmDrmAgent` — cài từ xa qua nút **Cài remote** (SSH) |
 
 ### 2.3 Mạng & cổng kết nối
 
-| Cổng | Dùng cho | Ghi chú |
-|---|---|---|
-| **17600** (TCP) | Kênh điều khiển màn hình giữa CCU và ZcuAgent | Cổng mặc định, có thể đổi khi cài đặt |
-| **22** (TCP) | SSH/SFTP — quản lý file, chạy lệnh, giám sát, cài đặt từ xa | Cổng SSH tiêu chuẩn |
+| Cổng | Giao thức | Dùng cho | Ghi chú |
+|---|---|---|---|
+| **17600** | TCP (TLS) | Kênh điều khiển màn hình giữa CCU và Remote Agent | Cổng mặc định, có thể đổi khi cài đặt |
+| **22** | TCP (SSH/SFTP) | Quản lý file, chạy lệnh, giám sát, cài Agent & thiết lập Kiosk từ xa | Cổng SSH tiêu chuẩn |
+| **9** | UDP | Wake-on-LAN (bật nguồn máy từ xa) | Cần bật WoL trong BIOS và điền MAC |
 
-> **Lưu ý:** Máy CCU và các máy ZCU phải nhìn thấy nhau trong mạng LAN (ping được). Nếu mạng có tường lửa, cần mở 2 cổng trên theo chiều từ CCU tới ZCU.
+> **Lưu ý:** Máy CCU và các máy đích phải nhìn thấy nhau trong mạng LAN (ping được). Nếu mạng có tường lửa hoặc đi qua VPN, cần mở 2 cổng TCP trên và cấu hình đúng `AllowedClientIPs` khi cài Agent.
 
 ---
 
@@ -178,38 +170,52 @@ Một máy CCU quản lý được nhiều máy ZCU. Mỗi máy ZCU cần cài Z
 
 ## 3. Bắt đầu với ứng dụng CCU
 
-### 3.1 Khởi động ứng dụng
+### 3.1 Khởi động ứng dụng (Windows & Linux)
 
-**Bước 1:** Nhấp đúp biểu tượng **IPGS.RemoteControl.CcuUI** trên màn hình Desktop (hoặc mở từ menu Start).
+#### Trên máy CCU Windows x64 (`win-x64`)
+**Bước 1:** Xóa (hoặc đổi tên) thư mục bản cũ nếu nâng cấp, rồi chép **nguyên** thư mục `win-x64\` vào máy (ví dụ `C:\KZTEK\RemoteControl\`). Đảm bảo máy đã cài **.NET 8 Runtime (x64)** (kiểm tra bằng `dotnet --list-runtimes`). Nếu tải qua Zalo/trình duyệt, chạy PowerShell trong thư mục app: `Get-ChildItem -Recurse | Unblock-File`.
 
-**Kết quả mong đợi:** Cửa sổ **"Remote Control — Danh sách máy tính Máy khách"** hiện ra ngay — đây là màn hình chính của phần mềm. Không có màn hình đăng nhập trung gian.
+**Bước 2:** Nhấp đúp tệp **`IPGS.RemoteControl.CcuUI.exe`** để mở ứng dụng.
 
-Nếu đây là lần đầu sử dụng, danh sách máy còn trống:
+#### Trên máy CCU Linux x64 (`linux-x64`)
+**Bước 1:** Chép **nguyên** thư mục `linux-x64\` sang máy Ubuntu/Lubuntu x64 (ví dụ `~/KZTEK/RemoteControl/`). Bản Linux là gói **self-contained**, **không cần cài .NET**.
+
+**Bước 2:** Mở Terminal ngay trong thư mục đó (cần môi trường đồ họa X11 hoặc Wayland) và chạy:
+
+```bash
+bash ./run-ccu.sh
+```
+
+Script `run-ccu.sh` tự động cấp quyền thực thi (`chmod +x`) cho `IPGS.RemoteControl.CcuUI` (phòng khi chép qua USB/ZIP làm mất quyền) rồi khởi chạy ứng dụng.
+
+**Kết quả mong đợi:** Cửa sổ **"IPGS Remote Control — Danh sách máy"** hiện ra ngay — đây là màn hình chính của phần mềm. Không có màn hình đăng nhập trung gian.
+
+Nếu đây là lần đầu sử dụng, danh sách máy còn trống ("Chưa có máy nào trong danh sách — Bấm 'Thêm máy' hoặc 'Thêm nhiều máy' để thêm máy đích."):
 
 ![Màn hình chính khi chưa có máy nào](screenshots/connection-entry-empty.png)
-*Hình 1: Màn hình chính lần đầu mở — danh sách trống, kèm gợi ý "Nhấn '+ Thêm máy tính' để lưu thông tin Máy khách mới."*
+*Hình 1: Màn hình chính lần đầu mở — danh sách trống, kèm gợi ý thêm máy mới*
 
 ### 3.2 Màn hình chính — Danh sách máy tính
 
-**Mục đích:** Đây là nơi làm việc trung tâm — quản lý danh sách máy ZCU, xem nhanh trạng thái từng máy và mở mọi chức năng khác của phần mềm.
+**Mục đích:** Đây là nơi làm việc trung tâm — quản lý danh sách máy đích (Linux / Windows / ARM64), xem nhanh trạng thái kết nối, tài nguyên và mở mọi chức năng khác của phần mềm.
 
 **Cách mở:** Tự mở khi khởi động ứng dụng.
 
 #### 3.2.1 Bố cục màn hình
 
-![Màn hình chính với danh sách máy](screenshots/connection-entry-default.png)
-*Hình 2: Màn hình chính với danh sách máy đã lưu — máy P01 đang online (chấm SSH + Remote xanh, badge CPU/RAM/Disk cạnh tên máy), hai máy còn lại offline*
+![Màn hình chính giao diện mới v2.0](screenshots/connection-entry-v2.png)
+*Hình 2: Màn hình chính IPGS Remote Control (`ConnectionEntryWindow` v2.0) — thanh tiêu đề, thanh tìm kiếm/lọc, dòng nhắc SSH, bảng 5 cột, và thanh Kết nối nhanh*
 
 Màn hình chính gồm các khu vực từ trên xuống dưới:
 
 | Khu vực | Nội dung |
 |---|---|
-| **Thanh tiêu đề** (nền tím than) | Tên phần mềm + 3 nút: **🔍 Quét mạng...**, **🚀 Remote nhiều máy (Grid View)...**, **+ Thêm máy tính** |
-| **Thanh tìm kiếm & lọc** | Ô "🔍 Tìm kiếm máy tính theo tên hoặc IP..." + 2 tab **Tất cả máy tính** / **Lịch sử gần đây** |
-| **Dòng nhắc SSH** (nền vàng) | Nhắc rằng máy đích phải cài & bật SSH server trước khi dùng các nút **⚡ Cài remote** / **🖥️ Setup**, kèm sẵn câu lệnh cài SSH để gõ trên máy đích |
-| **Danh sách máy** | Mỗi máy là một thẻ: ô tick chọn, tên máy, địa chỉ IP, trạng thái, các nút thao tác |
-| **Thanh thao tác hàng loạt** (nền tối, chỉ hiện khi có máy được tick) | "Đã chọn N máy tính" + nút **🚀 Gửi lệnh / Upload File Hàng Loạt** |
-| **Thanh "Kết nối nhanh"** (dưới cùng) | Nhập IP + cổng + Token để kết nối ngay một máy chưa có trong danh sách |
+| **Thanh tiêu đề** (nền tím than) | Logo & tên **IPGS Remote Control** + 3 nút: **Remote nhiều máy**, **Thêm nhiều máy**, **+ Thêm máy** |
+| **Thanh tìm kiếm & lọc** | Ô **Tìm theo tên hoặc IP…**, ô tick **Chọn tất cả**, bộ lọc **Tất cả máy** / **Gần đây** |
+| **Dòng nhắc SSH** (nền xanh nhạt) | Nhắc nút **Cài remote** / **Thiết lập Kiosk** tự bật khi máy đích có SSH, kèm sẵn câu lệnh cài `openssh-server` |
+| **Bảng danh sách máy** (5 cột) | Ô tick chọn + cột **MÁY** (tên, ghi chú), **ĐỊA CHỈ** (IP, cổng), **KẾT NỐI** (chấm SSH, Remote, `Lần cuối`), **TÀI NGUYÊN** (CPU/RAM/Disk), **THAO TÁC** |
+| **Thanh thao tác hàng loạt** (nền tối, hiện khi có máy được tick) | "Đã chọn N máy tính" + nút **Xóa máy đã chọn** và **Thao tác hàng loạt…** |
+| **Thanh "Kết nối nhanh"** (dưới cùng) | Nhập `IP (192.168.x.x)`, cổng `17600`, `Token`, ô tick **Lưu vào danh sách** và nút **Kết nối** |
 
 #### 3.2.2 Ý nghĩa trạng thái máy
 
@@ -229,50 +235,36 @@ Khi máy **offline**, các nút thao tác cần kết nối (Kết nối, ⚡ C�
 
 #### 3.2.3 Các nút thao tác trên từng máy
 
-Mỗi thẻ máy có 2 hàng nút bên phải:
+Mỗi dòng máy có cụm **THAO TÁC** ở bên phải gồm **1 nút chính + 2 nút biểu tượng + menu `⋯`**:
 
-**Hàng 1 — thao tác cơ bản:**
-
-| Nút | Chức năng | Điều kiện bật |
+| Nút / Mục | Chức năng | Điều kiện bật |
 |---|---|---|
-| **⚡ Bật nguồn** | Bật máy từ xa bằng Wake-on-LAN (xem mục 8.1) | Luôn bấm được |
-| **Kết nối** | Mở màn hình điều khiển từ xa (xem mục 5.1) | Chấm **Remote** xanh |
-| **⚡ Cài remote** | Cài ZcuAgent từ xa (xem mục 9.1) | Chấm **SSH** xanh |
-| **📦 Cài App** | Cài phần mềm lên máy ZCU (xem mục 9.2) | Chấm **SSH** xanh |
-| **🖥️ Setup** | Triển khai chế độ Kiosk (xem mục 9.3) | Chấm **SSH** xanh |
-| **Sửa** | Mở cửa sổ sửa thông tin máy (xem mục 4.1) | Luôn bấm được |
-| **Xóa** | Xóa máy khỏi danh sách (xem mục 4.3) | Luôn bấm được |
+| **Kết nối** *(hoặc **Cài remote**)* | Mở màn hình điều khiển từ xa (mục 5.1) khi Remote Agent đã chạy; tự chuyển thành **Cài remote** (mục 9.1) khi chưa có Agent | **Kết nối**: chấm **Remote** xanh; **Cài remote**: chấm **SSH** xanh |
+| Icon **Terminal (`>_`)** | Mở **File (SFTP) & lệnh (SSH)** (chương 6) | Chấm **SSH** xanh |
+| Icon **Biểu đồ** | Mở **Giám sát CPU / RAM / ổ đĩa** (mục 7.1) | Chấm **SSH** xanh |
+| Menu **`⋯` (Thao tác khác)** | **Cài / gỡ app** (mục 9.2), **Thiết lập Kiosk** (mục 9.3), **Cấu hình IP**, **Cài lại remote**, **Khởi động lại Remote Agent**, **Gỡ remote**, **Sửa thông tin** (mục 4.1), **Xóa máy** (mục 4.4) | Nhóm quản trị cần chấm **SSH** xanh; Sửa/Xóa luôn bật |
 
-**Hàng 2 — quản trị nâng cao (đều cần chấm SSH xanh):**
-
-| Nút | Chức năng |
-|---|---|
-| **📁 Quản lý File** | Duyệt/gửi/xóa file trên máy ZCU (mục 6.1) |
-| **📊 Giám sát** | Theo dõi CPU/RAM/ổ cứng (mục 7.1) |
-| **⏰ Cron Jobs** | Lập lịch chạy định kỳ (mục 6.4) |
-| **>_ CMD Shell** | Chạy lệnh từ xa (mục 6.2) |
-
-> **Lưu ý:** Ngoài nút **Kết nối**, bạn cũng có thể **nhấp đúp** vào thẻ máy để mở màn hình điều khiển từ xa.
+> **Lưu ý:** Ngoài nút **Kết nối**, bạn cũng có thể **nhấp đúp** vào dòng máy để mở màn hình điều khiển từ xa.
 
 #### 3.2.4 Tìm kiếm và lọc danh sách
 
-**Bước 1:** Gõ tên máy hoặc địa chỉ IP vào ô tìm kiếm phía trên danh sách.
+**Bước 1:** Gõ tên máy hoặc địa chỉ IP vào ô **Tìm theo tên hoặc IP…** phía trên danh sách.
 
 **Kết quả mong đợi:** Danh sách được lọc ngay khi gõ, chỉ hiển thị các máy khớp từ khóa.
 
 ![Tìm kiếm máy theo từ khóa](screenshots/connection-entry-search.png)
 *Hình 4: Danh sách được lọc theo từ khóa đã gõ vào ô tìm kiếm*
 
-**Bước 2 (tùy chọn):** Nhấp tab **Lịch sử gần đây** để chỉ xem những máy đã kết nối gần nhất; nhấp **Tất cả máy tính** để quay về danh sách đầy đủ.
+**Bước 2 (tùy chọn):** Nhấp nút **Gần đây** để chỉ xem những máy đã kết nối gần nhất; nhấp **Tất cả máy** để quay về danh sách đầy đủ.
 
 ![Tab Lịch sử gần đây](screenshots/connection-entry-tab-recent.png)
-*Hình 5: Tab Lịch sử gần đây — hiển thị máy đã kết nối lần cuối*
+*Hình 5: Bộ lọc Gần đây — hiển thị các máy đã kết nối gần nhất*
 
 #### 3.2.5 Chọn nhiều máy để thao tác hàng loạt
 
-**Bước 1:** Tick vào ô vuông ở đầu thẻ của từng máy muốn chọn.
+**Bước 1:** Tick vào ô vuông ở đầu dòng của từng máy (hoặc tick **Chọn tất cả** trên thanh công cụ).
 
-**Kết quả mong đợi:** Một thanh màu tối hiện ra ở cạnh dưới, thông báo "Đã chọn N máy tính" cùng nút **🚀 Gửi lệnh / Upload File Hàng Loạt** (chi tiết tại mục 6.3).
+**Kết quả mong đợi:** Thanh màu tối hiện ra ở cạnh dưới, thông báo "Đã chọn N máy tính" cùng 2 nút **Xóa máy đã chọn** và **Thao tác hàng loạt…** (chi tiết tại mục 6.3).
 
 ![Đã chọn nhiều máy](screenshots/connection-entry-bulk-selected.png)
 *Hình 6: Đã tick chọn 2 máy — thanh thao tác hàng loạt hiện ra ở cạnh dưới*
@@ -304,61 +296,65 @@ Dùng khi muốn kết nối ngay tới một máy chưa có trong danh sách.
 
 ### 4.1 Thêm máy tính mới / Sửa thông tin máy
 
-**Mục đích:** Nhập hoặc chỉnh sửa thông tin một máy ZCU: tên gợi nhớ, địa chỉ IP, cổng, Token, địa chỉ MAC và tài khoản SSH.
+**Mục đích:** Nhập hoặc chỉnh sửa thông tin một máy đích: tên gợi nhớ, địa chỉ IP, tài khoản SSH (hỗ trợ kiểm tra SSH và lấy Token tự động), cổng TCP, Token và địa chỉ MAC.
 
 **Cách mở:**
-- Thêm mới: từ màn hình chính, nhấn **+ Thêm máy tính** (góc trên bên phải).
-- Sửa: nhấn nút **Sửa** trên thẻ máy tương ứng.
-- Ngoài ra, khi quét mạng tìm thấy máy (mục 4.2), bấm **Thêm** cũng mở cửa sổ này với thông tin điền sẵn.
+- Thêm mới: từ màn hình chính, nhấn **+ Thêm máy** (góc trên bên phải).
+- Sửa: nhấn nút **`⋯`** trên dòng máy → chọn **Sửa thông tin**.
 
 #### 4.1.1 Các trường thông tin
 
-![Cửa sổ Thông tin máy tính khi mở mới](screenshots/computer-edit-default.png)
-*Hình 8: Cửa sổ "Thông tin máy tính" khi thêm mới — cổng TCP mặc định 17600, cổng SSH mặc định 22*
+Cửa sổ **"Thông tin máy tính"** được chia thành 2 khối rõ ràng:
 
-| Trường | Ý nghĩa | Bắt buộc? |
+| Khối / Trường | Ý nghĩa | Bắt buộc? |
 |---|---|---|
-| **Tên máy tính** | Tên gợi nhớ hiển thị trong danh sách (ví dụ: Máy khách Trạm P01) | Nên điền |
-| **Địa chỉ IP Máy khách** | Địa chỉ IP của máy ZCU trong mạng LAN (ví dụ `192.168.1.x`) | Cần cho kết nối |
-| **Cổng TCP** | Cổng của ZcuAgent — giữ `17600` trừ khi kỹ thuật viên chỉ định khác | Có sẵn |
-| **Token** | Mã bảo mật — phải trùng với Token đã cài trên máy ZCU | Cần cho kết nối |
+| **Khối 1 — Thông tin Máy tính & SSH (Lấy Token tự động)** | | |
+| **Tên máy tính** | Tên gợi nhớ hiển thị trong danh sách (ví dụ: `Trạm P01`) | Nên điền |
+| **Địa chỉ IP máy đích** | Địa chỉ IP của máy đích trong mạng LAN (ví dụ `192.168.1.x`) | Cần cho kết nối |
+| **SSH user** / **SSH password** / **Cổng SSH** | Tài khoản SSH của máy đích (mặc định cổng `22`) | Cần cho quản trị & lấy token |
+| **Kiểm tra SSH** | Thử đăng nhập SSH ngay (chưa cần Lưu) và tự nhận diện HĐH máy đích (Linux / Windows) | Tùy chọn |
+| **Lấy token của máy đích** | Đọc tự động Token & Cổng TCP từ cấu hình Remote Agent đang cài trên máy đích qua SSH | Tùy chọn |
+| **Khối 2 — Thông số Remote Agent & Cấu hình bổ sung** | | |
+| **Token** | Shared-secret token — tự động điền qua SSH hoặc nhập tay | Cần cho kết nối |
+| **Cổng TCP** | Cổng Remote Agent — mặc định `17600` | Có sẵn |
+| **Địa chỉ MAC** | Dạng `XX:XX:XX:XX:XX:XX` — dùng cho Wake-on-LAN (mục 8.1) | Không |
 | **Ghi chú** | Ghi chú vị trí, mô tả tùy ý | Không |
-| **Địa chỉ MAC** | Dạng `XX:XX:XX:XX:XX:XX` — chỉ cần khi muốn dùng Bật nguồn từ xa (mục 8.1) | Không |
-| **🔐 Thông tin SSH** (khối riêng) | **SSH user** (ví dụ `<tên người dùng>`), **SSH password** (hiển thị dạng `••••••`), **Cổng SSH** (mặc định 22) — cần cho Quản lý File, chạy lệnh, cài đặt từ xa | Không, nhưng nên điền |
 
-#### 4.1.2 Các bước thêm máy mới
+#### 4.1.2 Kiểm tra trùng địa chỉ IP khi Lưu
 
-**Bước 1:** Nhấn **+ Thêm máy tính** trên màn hình chính.
+Khi bạn nhấn **Lưu**, phần mềm tự động kiểm tra xem địa chỉ IP vừa nhập đã tồn tại ở máy khác trong danh sách chưa (không phân biệt chữ hoa/thường). Nếu bị trùng, phần mềm **chặn lưu** và hiển thị cảnh báo đỏ ngay trong cửa sổ cùng hộp thoại **"Trùng địa chỉ IP"**:
 
-**Bước 2:** Gõ tên máy, địa chỉ IP và Token vào các ô tương ứng.
+> `IP "192.168.1.101" đã tồn tại trong danh sách máy (Trạm Cổng Vào 01) — vui lòng nhập IP khác.`
 
-**Bước 3 (khuyến nghị):** Điền khối **🔐 Thông tin SSH** (tài khoản và mật khẩu đăng nhập của máy ZCU) để dùng được đầy đủ chức năng quản trị.
+![Cảnh báo trùng địa chỉ IP khi thêm/sửa máy](screenshots/computer-edit-duplicate-ip.png)
+*Hình 8: Cửa sổ Thông tin máy tính (`ComputerEditWindow`) hiển thị cảnh báo đỏ khi nhập trùng địa chỉ IP đã có trong danh sách*
 
-**Bước 4 (tùy chọn):** Điền **Địa chỉ MAC** nếu muốn bật nguồn máy từ xa sau này.
+#### 4.1.3 Các bước thêm & sửa máy
 
-![Form đã điền đầy đủ thông tin](screenshots/computer-edit-filled.png)
-*Hình 9: Form đã điền đủ thông tin máy, mật khẩu SSH tự động hiển thị dạng chấm tròn*
+**Bước 1:** Nhấn **+ Thêm máy** (hoặc **`⋯` → Sửa thông tin**).
+**Bước 2:** Nhập **Tên máy tính**, **Địa chỉ IP máy đích** và thông tin SSH (**SSH user**, **SSH password**, **Cổng SSH**).
+**Bước 3 (khuyến nghị):** Nhấn **Kiểm tra SSH** để xác nhận kết nối SSH; nếu máy đích đã cài sẵn Remote Agent, nhấn **Lấy token của máy đích** để tự động điền **Token** và **Cổng TCP**.
+**Bước 4:** Nhấn **Lưu** (hoặc **Hủy bỏ** để thoát).
 
-**Bước 5:** Nhấn **Lưu**. (Nhấn **Hủy bỏ** nếu muốn thoát mà không lưu.)
+### 4.2 Thêm nhiều máy theo dải IP (`BulkAddComputersWindow`)
 
-**Kết quả mong đợi:** Cửa sổ đóng lại, máy mới xuất hiện trong danh sách ở màn hình chính. Phần mềm bắt đầu tự kiểm tra trạng thái SSH/Remote của máy.
+**Mục đích:** Tạo nhanh danh sách nhiều máy theo dải IP liên tiếp (tối đa 254 máy/lượt, tự động bỏ qua `.0`/`.255` và tách riêng các IP đã có sẵn trong danh sách), quét kiểm tra cổng SSH/Remote, tự động đăng nhập SSH lấy Token hàng loạt và thêm vào danh sách chỉ trong 4 bước.
 
-> **Lưu ý:** Phần mềm cho phép **Lưu** kể cả khi còn ô bỏ trống (ví dụ chỉ điền MAC để dùng bật nguồn từ xa). Vì vậy hãy tự kiểm tra lại IP và Token đã đúng chưa — nếu sai, máy sẽ hiển thị trạng thái đỏ trong danh sách.
+**Cách mở:** Màn hình chính → nhấn **Thêm nhiều máy** (góc trên bên phải).
 
-#### 4.1.3 Sửa thông tin máy
+![Cửa sổ Thêm nhiều máy theo dải IP](screenshots/bulk-add-computers-v2.png)
+*Hình 9: Cửa sổ Thêm nhiều máy (`BulkAddComputersWindow`) với thanh 4 bước trên tiêu đề, cột trái cố định không cuộn và bảng máy bên phải*
 
-**Bước 1:** Nhấn **Sửa** trên thẻ máy cần chỉnh.
+Thanh bước ở góc trên bên phải hướng dẫn đúng **4 bước** (`1 Dải IP` › `2 Quét` › `3 SSH & token` › `4 Thêm`):
 
-**Bước 2:** Cửa sổ mở ra với dữ liệu hiện tại đã được nạp sẵn — sửa các ô cần thay đổi.
+| Bước | Khu vực thao tác | Hướng dẫn chi tiết |
+|---|---|---|
+| **1. Dải IP** | Cột trái — thẻ **Dải IP** | Nhập **Tiền tố tên** (mặc định `PC`, tự đánh số nối tiếp các máy đã có), **IP bắt đầu**, chọn chế độ **Đến IP** hoặc **Số máy**, rồi nhấn **+ Tạo danh sách**. (Thẻ **Đăng nhập chung** ngay bên dưới cho phép nhập sẵn `SSH user`, `SSH password`, `Token` — bỏ trống = tự lấy, `Cổng TCP` rồi nhấn **Áp dụng cho các dòng**.) |
+| **2. Quét** | Cột phải — nút **Quét** | Quét đồng thời cổng SSH (`22`) và cổng Remote (`17600`) của tất cả máy mới. **Các máy không phản hồi cả hai cổng sẽ tự động được loại bỏ khỏi bảng** và đánh số lại tên tự sinh. Dùng bộ lọc **Tất cả / SSH được / Đã cài remote** để xem nhanh. |
+| **3. SSH & token** | Cột phải — nút **Kiểm tra & lấy token** | Đăng nhập SSH hàng loạt vào các máy thấy SSH để đọc Token & Cổng của Remote Agent đã cài (hoặc bấm icon làm mới từng dòng). |
+| **4. Thêm** | Chân cửa sổ | Tick chọn các dòng muốn lưu rồi nhấn **Thêm máy đã chọn**, hoặc nhấn **Thêm tất cả** để lưu toàn bộ các máy đang hiển thị trong bảng. |
 
-![Cửa sổ sửa máy với dữ liệu nạp sẵn](screenshots/computer-edit-edit-mode.png)
-*Hình 10: Mở bằng nút Sửa — thông tin cũ của máy được nạp sẵn để chỉnh*
-
-**Bước 3:** Nhấn **Lưu**.
-
-**Kết quả mong đợi:** Thông tin máy trong danh sách được cập nhật ngay.
-
-### 4.2 Quét mạng tìm máy ZCU tự động
+### 4.3 Quét mạng tìm máy tự động
 
 **Mục đích:** Tự động dò cả dải mạng LAN để tìm những máy đã cài Remote Agent, thay vì gõ tay từng IP. Phần mềm xác nhận bằng "bắt tay" giao thức thật nên kết quả tin cậy (không chỉ dò cổng mở).
 
@@ -391,9 +387,9 @@ Khi tìm thấy máy, mỗi máy hiện thành một thẻ gồm tên máy, đ�
 
 > **Lưu ý:** Nếu quét xong mà danh sách vẫn hiện "Chưa tìm thấy máy nào", hãy kiểm tra: máy ZCU đã bật chưa, đã cài ZcuAgent chưa (Phần 2), và cổng nhập ở Bước 2 có đúng không.
 
-### 4.3 Xóa máy khỏi danh sách
+### 4.4 Xóa máy khỏi danh sách
 
-**Bước 1:** Nhấn **Xóa** trên thẻ máy cần loại bỏ.
+**Bước 1:** Nhấn **`⋯` → Xóa máy** trên dòng máy cần loại bỏ (hoặc tick nhiều máy rồi bấm **Xóa máy đã chọn**).
 
 **Kết quả:** Máy bị xóa khỏi danh sách **ngay lập tức**.
 
@@ -504,15 +500,16 @@ Giới hạn: văn bản tối đa khoảng 260.000 ký tự mỗi lần. Sao ch
 
 > **Lưu ý:** Nút **📊 SysInfo** trên cùng thanh công cụ mở cửa sổ thông tin cấu hình máy — xem mục 7.2.
 
-#### 5.1.7 Phím tắt & phím vật lý
+#### 5.1.7 Phím tắt, Phím ảo & chế độ phím vật lý
 
-**⌨ Ctrl+Alt+Del:** Windows trên máy CCU chặn tổ hợp Ctrl+Alt+Del nên không gửi được sang máy ZCU bằng bàn phím. Nhấn nút **⌨ Ctrl+Alt+Del** trên thanh công cụ để gửi tổ hợp này thẳng tới máy ZCU (ví dụ để mở hộp thoại đăng xuất/khóa trên môi trường Linux có gán phím này).
+- **Ctrl+Alt+Del:** Nhấn nút **Ctrl+Alt+Del** trên thanh công cụ phía trên để gửi tổ hợp này thẳng tới máy đích (không bị hệ điều hành máy CCU chặn).
+- **Phím ảo (`VirtualKeyboardWindow`):** Nhấn nút **Phím ảo** trên thanh công cụ để mở bàn phím ảo nổi trên màn hình. Dùng để gửi các phím hoặc tổ hợp mà hệ điều hành máy CCU chặn (như **Win**, **Alt+Tab**, **Ctrl+Shift+Esc**). Các phím **Ctrl**, **Alt**, **Win**, **Shift** hoạt động theo cơ chế **"dính"**: bật lên rồi bấm phím kế tiếp để gửi tổ hợp, sau đó tự nhả.
+- **Chế độ phím vật lý (gửi theo vị trí phím):** Ngay bên dưới bàn phím ảo có ô tick **"Bàn phím thật: gửi theo vị trí phím (chế độ phím vật lý) — dùng khi layout hai máy khác nhau"**. Khi bật, bàn phím thật gửi *mã vị trí phím* thay vì ký tự (cần Remote Agent 1.2 trở lên). Nếu đang bật bộ gõ tiếng Việt (Unikey/EVKey…) trên máy CCU, hãy tắt bộ gõ trên CCU và gõ bằng bộ gõ của máy đích.
 
-**⌨ Phím vật lý:** Mặc định phần mềm gửi *ký tự* bạn gõ. Khi bộ gõ/kiểu bàn phím hai máy khác nhau (ví dụ CCU dùng bộ gõ tiếng Việt, ZCU dùng bố cục US), ký tự có thể ra sai. Bật nút **⌨ Phím vật lý** để gửi *vị trí phím* thay vì ký tự — ký tự cuối cùng do bố cục bàn phím của máy ZCU quyết định.
+![Cửa sổ Bàn phím ảo và tùy chọn chế độ phím vật lý](screenshots/virtual-keyboard-v2.png)
+*Hình 22b: Cửa sổ Bàn phím ảo (`VirtualKeyboardWindow`) với các phím dính Ctrl/Alt/Win/Shift và ô bật chế độ phím vật lý*
 
-- Bật/tắt bằng cách nhấn nút (nút sáng = đang bật). Chỉ dùng được với agent 1.2 trở lên; agent cũ sẽ hiện thông báo yêu cầu cập nhật.
-- Nếu bộ gõ tiếng Việt (Unikey, EVKey…) đang bật trên máy CCU, bộ gõ đó vẫn xử lý phím trước khi phần mềm nhận — nên tắt bộ gõ trên CCU khi dùng chế độ này và gõ tiếng Việt bằng bộ gõ của máy ZCU.
-- Nhấn nút lần nữa để quay lại chế độ gửi ký tự.
+> **Lưu ý thanh công cụ tự ẩn & chỉ báo hiệu năng:** Trong cửa sổ `RemoteScreenWindow`, thanh công cụ trên cùng (`TopBar`) và thanh Chat/Clipboard dưới cùng (`BottomBar`) tự ẩn để màn hình remote phủ trọn khung — rê chuột sát mép trên hoặc mép dưới để hiện lại. Khi đang kết nối, thanh trên cùng hiển thị thêm huy hiệu **TLS** (rê chuột để xem SHA-256 fingerprint) và **HUD hiệu năng mạng** (FPS, độ trễ RTT, băng thông tải theo thời gian thực), cùng nút **Duyệt file** (mở trình duyệt file 2 khung, xem mục 6.1) và nút đổi chế độ hiển thị.
 
 #### 5.1.8 Chọn màn hình (máy ZCU nhiều màn hình)
 
@@ -545,61 +542,75 @@ Từ agent 1.2, khi mạng nghẽn hoặc máy CCU xử lý không kịp, agent 
 
 ### 5.2 Điều khiển nhiều máy cùng lúc — Multi-Remote Dashboard
 
-**Mục đích:** Theo dõi và điều khiển nhiều máy ZCU song song trên một cửa sổ: dạng lưới 2x2, 3x3, lưới tùy chỉnh, hoặc dạng thẻ tab.
+**Mục đích:** Theo dõi và điều khiển nhiều máy đích song song trên một cửa sổ: hỗ trợ lưới **Tự động**, **Lưới 2x2**, **Lưới 3x3**, lưới **Hàng × Cột** tùy chỉnh, **Thẻ Tab**, cùng **Sidebar Danh sách máy bên phải** để bật/tắt nhanh từng máy hoặc kéo-thả vào ô lưới.
 
-**Cách mở:** Màn hình chính → nhấn **🚀 Remote nhiều máy (Grid View)...** Phần mềm tự nạp các máy đã lưu vào lưới.
+**Cách mở:** Tick chọn các máy muốn mở trên màn hình chính rồi nhấn **Remote nhiều máy** (hoặc mở trực tiếp và chọn máy từ Sidebar bên phải).
 
-#### 5.2.1 Bố cục và trạng thái rỗng
+#### 5.2.1 Bố cục, Chế độ xem & Phím tắt
 
-Thanh trên cùng gồm: bộ đếm "N phiên đang kết nối", cụm **Chế độ xem** (các nút **Lưới 2x2**, **Lưới 3x3**, ô nhập lưới tùy chỉnh + **Áp dụng**, **Thẻ Tab**) và 2 nút **+ Thêm máy**, **❌ Ngắt tất cả**.
+![Multi-Remote Dashboard giao diện mới với Lưới Tự động và Sidebar Danh sách máy](screenshots/multi-remote-v2-grid-sidebar.png)
+*Hình 23: Cửa sổ Remote nhiều máy (`MultiRemoteWindow` v2.0) — thanh công cụ chế độ xem (Tự động / Lưới 2x2 / Lưới 3x3 / Lưới tùy chỉnh / Thẻ Tab) và Sidebar Danh sách máy bên phải*
 
-Khi chưa có phiên nào (danh sách trống hoặc sau khi Ngắt tất cả):
+Thanh công cụ trên cùng gồm:
+- **Bộ đếm phiên:** hiển thị số máy đang mở (`N máy`).
+- **Chế độ xem:** **Tự động** (tự chia lưới tối ưu theo số máy đang mở), **Lưới 2x2**, **Lưới 3x3**, **Lưới `[Hàng]` x `[Cột]` + Áp dụng**, và **Thẻ Tab** (hiển thị từng máy toàn khung theo từng thẻ Tab).
+- **Thanh hành động & phím tắt:**
+  - **◧ Danh sách máy** (**`Ctrl+B`**): ẩn/hiện Sidebar danh sách máy bên phải.
+  - **⛶ Toàn màn hình** (**`F11`**): bật/tắt chế độ toàn màn hình không viền (nhấn **`F11`** hoặc **`Esc`** để thoát).
+  - **+ Thêm máy**: mở hộp thoại chọn thêm máy từ danh sách đã lưu.
+  - **Ngắt tất cả**: đóng toàn bộ phiên remote đang mở.
 
-![Dashboard trạng thái rỗng](screenshots/multi-remote-empty.png)
-*Hình 23: Multi-Remote Dashboard khi chưa có máy nào — gợi ý "Nhấn '+ Thêm máy' để chọn các máy Máy khách cần theo dõi song song."*
+![Chế độ Thẻ Tab kèm Sidebar Danh sách máy](screenshots/multi-remote-v2-tab-sidebar.png)
+*Hình 24: Chế độ Thẻ Tab trên `MultiRemoteWindow` v2.0 — xem từng máy toàn khung và chuyển nhanh qua Sidebar*
 
-#### 5.2.2 Thêm phiên vào lưới — hộp thoại chọn máy
+#### 5.2.2 Sidebar Danh sách máy & 4 trạng thái phiên
 
-**Bước 1:** Nhấn **+ Thêm máy** ở góc trên bên phải.
+Sidebar bên phải (`Danh sách máy`) hiển thị toàn bộ máy đã lưu với ô **Tìm theo tên hoặc IP…** và 3 nút lọc (**Tất cả** / **Đang remote** / **Chưa remote**). Mỗi thẻ máy hiển thị 1 trong **4 trạng thái**:
 
-**Bước 2:** Trong hộp thoại "Chọn máy cần theo dõi", nhấp chọn một hoặc nhiều máy (nhấp để bật/tắt chọn, có thể giữ Ctrl). Máy đã có trong Dashboard không hiển thị ở đây.
+| Trạng thái | Ý nghĩa | Thao tác trên thẻ |
+|---|---|---|
+| **Đang remote** | Phiên đang kết nối và truyền hình ảnh bình thường | Bấm chọn để focus hoặc kéo thẻ sang ô lưới khác để đổi vị trí |
+| **Đang kết nối** | Đang thiết lập kết nối tới Agent | Chờ hoàn tất hoặc đóng phiên |
+| **Mất kết nối** | Phiên bị gián đoạn / faulted | Nhấn nút thử kết nối lại (biểu tượng Retry) |
+| **Chưa remote** | Máy chưa mở phiên trong cửa sổ này | Nhấn **▶ Remote** hoặc kéo-thả thẻ vào ô trống trên lưới |
+
+#### 5.2.3 Thêm phiên qua hộp thoại chọn máy
+
+Khi nhấn **+ Thêm máy** trên thanh công cụ, hộp thoại chọn máy hiện ra để chọn nhiều máy cùng lúc:
 
 ![Hộp thoại chọn máy](screenshots/session-picker-default.png)
-*Hình 24: Hộp thoại chọn máy thêm vào Dashboard — chọn một hoặc nhiều máy rồi bấm "+ Thêm vào Dashboard"*
-
-**Bước 3:** Nhấn **+ Thêm vào Dashboard** (hoặc **Hủy** để thoát).
-
-**Kết quả mong đợi:** Các máy được chọn xuất hiện thành từng ô trong lưới, mỗi ô tự kết nối tới máy tương ứng.
+*Hình 25: Hộp thoại chọn máy thêm vào Dashboard — chọn một hoặc nhiều máy rồi bấm "+ Thêm vào Dashboard"*
 
 ![Lưới 2x2 với phiên đang hoạt động](screenshots/multi-remote-grid-2x2.png)
-*Hình 25: Lưới 2x2 với 3 phiên — ô P01 đang hiển thị màn hình ZCU thật, hai ô còn lại đang chờ máy phản hồi*
-
-#### 5.2.3 Đổi chế độ xem, đóng phiên
-
-- Nhấn **Lưới 2x2** hoặc **Lưới 3x3** để đổi nhanh bố cục lưới.
-- Muốn lưới kích thước khác: gõ số hàng và số cột vào 2 ô nhỏ cạnh chữ **Lưới:** rồi nhấn **Áp dụng**.
+*Hình 26: Lưới 2x2 với các phiên đang hoạt động song song*
 
 ![Lưới tùy chỉnh 1x2](screenshots/multi-remote-custom-grid.png)
-*Hình 26: Lưới tùy chỉnh 1x2 sau khi bấm Áp dụng — bố cục đổi thành 1 hàng × 2 cột, ô P01 đang hiển thị màn hình live*
-
-- Nhấn **Thẻ Tab** để chuyển sang dạng mỗi máy một thẻ, xem từng máy toàn màn hình:
-
-![Chế độ Thẻ Tab](screenshots/multi-remote-tab-view.png)
-*Hình 27: Chế độ Thẻ Tab — mỗi máy một thẻ ngang trên đầu cửa sổ, thẻ P01 đang mở hiển thị màn hình ZCU toàn khung*
-
-- Nhấn **❌ Ngắt tất cả** để đóng toàn bộ phiên và quay về trạng thái rỗng.
+*Hình 27: Lưới tùy chỉnh 1×2 sau khi bấm Áp dụng*
 
 ---
 
 ## 6. Quản lý file & thực thi lệnh từ xa
 
-### 6.1 Trình quản lý file qua SFTP
+### 6.1 Trình quản lý file qua SFTP (2 khung & 1 khung)
 
-**Mục đích:** Duyệt thư mục trên máy ZCU, tải file lên, đồng bộ thư mục và xóa file/thư mục — tương tự trình quản lý file quen thuộc, hoạt động qua kênh SFTP an toàn.
+**Mục đích:** Duyệt thư mục, tải file lên/xuống, đồng bộ thư mục, sửa file văn bản trực tiếp và xóa file/thư mục trên máy đích qua kênh SFTP an toàn (hoạt động trên cả Linux và Windows).
 
-**Cách mở:** Màn hình chính → nhấn **📁 Quản lý File** trên thẻ máy (cần chấm **SSH** xanh).
+#### 6.1.0 Duyệt & truyền file hai khung (`DualPaneFileWindow`)
 
-#### 6.1.1 Bố cục và duyệt thư mục
+**Cách mở:** Trong cửa sổ điều khiển màn hình (`RemoteScreenWindow`) → rê chuột vào thanh công cụ trên cùng → nhấn **Duyệt file** (cần đã nhập SSH user/password trong hồ sơ máy).
+
+![Trình duyệt và truyền file hai khung](screenshots/dual-pane-file-v2.png)
+*Hình 27b: Cửa sổ Duyệt & truyền file hai khung (`DualPaneFileWindow`) — khung trái là Máy này, khung phải là Máy đích với nút Gửi lên máy đích →, ← Tải về máy này và ✎ Mở/Sửa*
+
+- Khung trái (**Máy này**) và khung phải (**Máy đích**): mỗi khung có nút **↑ Lên**, **⌂ Nhà**, **⟳** (làm mới) và ô nhập đường dẫn (nhấn Enter để đi tới).
+- Chọn một hoặc nhiều file/thư mục bên trái rồi nhấn **Gửi lên máy đích →** để tải lên; hoặc chọn bên phải rồi nhấn **← Tải về máy này** để tải về.
+- Nhấn **✎ Mở/Sửa** (hoặc nhấp đúp vào file văn bản bên khung Máy đích) để mở trình soạn thảo văn bản từ xa trực tiếp.
+
+#### 6.1.1 Mở trình quản lý file SFTP từ màn hình chính
+
+**Cách mở:** Màn hình chính → nhấn icon **Terminal (`>_`)** (*File (SFTP) & lệnh (SSH)*) trên dòng máy (cần chấm **SSH** xanh) → chọn tab Quản lý File.
+
+#### 6.1.2 Bố cục và duyệt thư mục
 
 ![Cửa sổ Quản Lý File vừa mở](screenshots/file-manager-default.png)
 *Hình 28: Cửa sổ Quản Lý File vừa mở — danh sách thư mục của máy đích trong bảng 4 cột (Tên File / Loại / Kích thước / Ngày sửa), thanh trạng thái báo "Đã tải xong 25 mục"*
@@ -649,7 +660,7 @@ Các thành phần chính:
 ![Thông báo lỗi ở thanh trạng thái](screenshots/file-manager-error-connect.png)
 *Hình 33: Thanh trạng thái báo "Lỗi: Không có quyền truy cập hoặc thư mục không tồn tại" khi đi tới đường dẫn không truy cập được*
 
-#### 6.1.2 Xóa file/thư mục — xác nhận trước khi xóa
+#### 6.1.3 Xóa file/thư mục — xác nhận trước khi xóa
 
 **Bước 1:** Chọn một hoặc nhiều file/thư mục trong danh sách (giữ Ctrl để chọn nhiều).
 
@@ -856,14 +867,19 @@ Phần mềm **tự động** kiểm tra định kỳ mọi máy trong danh sác
 ## 9. Triển khai & cài đặt từ xa ⚙️ nâng cao
 *(dành cho Kỹ thuật viên)*
 
-### 9.1 Trình hướng dẫn cài Remote Agent từ xa
+### 9.1 Trình hướng dẫn cài Remote Agent từ xa (`ZcuSetupWizardWindow`)
 
-**Mục đích:** Cài đặt ZcuAgent lên máy ZCU hoàn toàn từ xa qua SSH — tự động cài thư viện phụ thuộc, cấu hình dịch vụ chạy nền và tường lửa. Đây là **cách cài khuyến nghị** (xem thêm chương 12).
+**Mục đích:** Tự động nhận diện hệ điều hành máy đích (**Linux x64 Ubuntu/Lubuntu**, **Windows 10/11 x64**, hoặc **Linux ARM64 DRM**) và cài đặt Remote Agent tương ứng hoàn toàn từ xa qua SSH — tự động cài thư viện phụ thuộc, cấu hình dịch vụ chạy nền, tường lửa và chống khóa màn hình. Đây là **cách cài khuyến nghị**.
 
-**Cách mở:** Màn hình chính → nhấn **⚡ Cài remote** trên thẻ máy (cần chấm **SSH** xanh — thông tin SSH lấy từ hồ sơ máy, vào **Sửa** để thay đổi).
+**Cách mở:** Màn hình chính → nhấn **Cài remote** (hoặc **`⋯` → Cài lại remote**) trên dòng máy (cần chấm **SSH** xanh — thông tin SSH lấy từ hồ sơ máy, vào **`⋯` → Sửa thông tin** để thay đổi).
 
 ![Cửa sổ Cài đặt Remote Agent vừa mở](screenshots/zcu-setup-wizard-default.png)
-*Hình 53: Cửa sổ Cài đặt Remote Agent — khung 🎯 máy đích, cổng TCP 17600, FPS 15, JPEG 70, AllowedClientIPs mặc định các dải LAN riêng, khung Nhật ký Cài đặt "Sẵn sàng"*
+*Hình 53: Cửa sổ Cài đặt Remote Agent — khung máy đích, cổng TCP 17600, FPS (5-30), Chất lượng (%), Số máy (0-5), AllowedClientIPs và khung Nhật ký Cài đặt*
+
+**Tự động nhận diện 3 dòng máy đích & xử lý màn hình ảo `eDP-1`:**
+- **Ubuntu / Lubuntu (x64):** Cài thư viện X11 (`libx11-6`, `libxext6`, `libxtst6`), .NET 8 Runtime (`~/.dotnet`), `ZcuAgent` vào `~/ipgs/remote-agent/`, tạo user service `ipgs-remote-agent.service`. **Đặc biệt (`LinuxVirtualDisplayCleaner`):** trình cài đặt tự động kiểm tra `/sys/class/drm` và `xrandr --query` — nếu phát hiện **màn hình ảo (`eDP-*`, `LVDS-*`, `Virtual-*`)** đang bật cùng lúc với **ít nhất 1 màn hình ngoài (`HDMI-*`, `DP-*`, `VGA-*`, `DVI-*`) đang `connected`**, hệ thống tự động tắt màn hình ảo (ví dụ `eDP-1`) để tránh tình trạng chuột/cửa sổ bị rơi sang màn hình ảo không tồn tại. *(Quy tắc an toàn: nếu không thấy màn hình ngoài nào `connected`, hệ thống giữ nguyên để không làm đen màn hình laptop/All-in-One.)*
+- **Windows 10/11 (x64):** Tải gói `WinAgent` self-contained từ `Resources\win-agent\win-x64` qua SFTP và chạy `install-win-agent.ps1` đăng ký dịch vụ & worker phiên tương tác, mở tường lửa Windows. *(Lưu ý: do chép ~220 file qua SFTP nên trên mạng chậm sẽ lâu hơn Linux/ARM.)*
+- **Linux ARM64 DRM:** Tải `ArmDrmAgent` từ `Resources\arm-drm-agent\linux-arm64`, cấu hình truy cập trực tiếp `/dev/dri/card*` (`libdrm`) và `/dev/input/event*` (`evdev`) — **không cần X11/Wayland**.
 
 **Các bước thực hiện:**
 
@@ -909,7 +925,7 @@ Khi hoàn tất, tiến trình đạt 100% và log báo cài đặt thành công
 
 **Mục đích:** Tải lên và cài đặt gói phần mềm (`.deb`, `.sh`, `.run`) lên máy ZCU, hoặc gỡ một phần mềm đã cài — không cần thao tác trực tiếp trên máy đích.
 
-**Cách mở:** Màn hình chính → nhấn **📦 Cài App** trên thẻ máy (cần chấm **SSH** xanh).
+**Cách mở:** Màn hình chính → nhấn **`⋯` → Cài / gỡ app** trên dòng máy (cần chấm **SSH** xanh).
 
 ![Cửa sổ Cài đặt phần mềm từ xa](screenshots/remote-app-install-default.png)
 *Hình 58: Cửa sổ Cài đặt phần mềm từ xa — khung máy đích, ô Sudo password, ô chọn file cài đặt (.deb/.sh/.run) và ô Gỡ cài đặt kèm nút 🗑️ Gỡ ứng dụng*
@@ -945,18 +961,38 @@ Log lần lượt hiển thị: kết nối SSH tới máy đích, tải gói c�
 
 > ⚠️ **Cảnh báo:** Chỉ cài gói phần mềm có nguồn gốc tin cậy (do KZTEK hoặc đơn vị quản lý cung cấp). Gỡ nhầm gói hệ thống có thể làm máy ZCU ngừng hoạt động.
 
-### 9.3 Triển khai chế độ Kiosk
+### 9.3 Triển khai chế độ Kiosk (`KioskDeployWindow`)
 
-**Mục đích:** Cấu hình máy ZCU thành máy trình chiếu chuyên dụng (kiosk) hoàn toàn từ xa: ẩn các thành phần giao diện Ubuntu, tự đăng nhập, tự mở phần mềm khi khởi động — không cần cài thêm công cụ nào khác.
+**Mục đích:** Cấu hình máy đích thành máy trình chiếu chuyên dụng (kiosk) hoàn toàn từ xa qua SSH cho **3 hệ điều hành**: **Ubuntu Desktop (GNOME Shell)**, **Lubuntu (LXQt/Openbox)** và **Windows 10/11 (Desktop / Kiosk)**. Hỗ trợ **tự động đọc trạng thái hiện tại (Probe)** khi mở cửa sổ và **chỉ triển khai các mục có thay đổi (Diff-only deploy)** để tiết kiệm thời gian.
 
-**Cách mở:** Màn hình chính → nhấn **🖥️ Setup** trên thẻ máy (cần chấm **SSH** xanh).
+**Cách mở:** Màn hình chính → nhấn **`⋯` → Thiết lập Kiosk** trên dòng máy (cần chấm **SSH** xanh).
 
-Cửa sổ "Deploy Kiosk Setup" gồm: khung máy đích, ô **Sudo password** (để trống nếu giống mật khẩu SSH), 2 tab cấu hình, khung nhật ký và nút **🚀 Deploy**.
+#### Chọn Hệ điều hành máy đích & Probe trạng thái hiện tại
+Khi mở cửa sổ `KioskDeployWindow`, phần mềm tự động kết nối SSH để nhận diện hệ điều hành máy đích (**Ubuntu Desktop (GNOME Shell)**, **Lubuntu (LXQt/Openbox)**, hoặc **Windows 10/11 (Desktop / Kiosk)**) và đọc cấu hình Kiosk hiện tại để tick/bỏ tick sẵn các ô tương ứng.
 
-#### Tab "🖥️ Config máy tính"
+- **Reset màu màn hình (Night Light / Gamma):** chỉ hiển thị cho **Ubuntu/Lubuntu** — dùng khi màn hình máy đích bị ám màu (xanh/tím) sau khi đổi phiên X11↔Wayland.
+- **Sudo password:** chỉ hiển thị cho **Ubuntu/Lubuntu** (tự ẩn khi chọn Windows 10/11).
+
+| Hệ điều hành | Giao diện & đặc điểm cấu hình Kiosk |
+|---|---|
+| **Ubuntu Desktop (GNOME Shell)** | Tab **Config máy tính** gồm: ① Ẩn giao diện GNOME (*Top Bar, Activities, Workspace Switcher, Dash, Ubuntu Dock, Desktop Icons*) và ② Hành vi máy (*unclutter, bàn phím ảo, hot corner/khóa màn hình, chặn sleep, gnome-initial-setup, Autologin GDM, khóa 1 workspace tĩnh, dconf lock, ufw*). |
+| **Lubuntu (LXQt/Openbox)** | Tab **Config máy tính** gồm: ① Ẩn giao diện LXQt (*Ẩn thanh panel LXQt, Tắt icon trên desktop `pcmanfm-qt`*) và ② Hành vi máy (*unclutter, chặn sleep, Autologin SDDM/LightDM, khóa 1 desktop tĩnh Openbox, khóa phím tắt LXQt/Openbox, ufw*). **Lưu ý quan trọng:** *Ẩn thanh panel LXQt cũng ẩn luôn Start Menu nên phím Win sẽ không mở được menu.* |
+| **Windows 10/11 (Desktop / Kiosk)** | Không cần Sudo password. Các tùy chọn 2 chiều: *Ẩn Taskbar, Tắt icon Desktop, Khóa phím tắt thoát (`Ctrl+Alt+Del`/Task Manager), Tắt Edge Swipe*. Các tùy chọn **1 chiều** (bỏ tick không tự hoàn tác): *Chặn Sleep, Tự động đăng nhập (AutoLogon), Chặn Windows Update tự khởi động lại, Bật tường lửa*. |
+
+![Thiết lập Kiosk cho Ubuntu GNOME](screenshots/kiosk-deploy-ubuntu-v2.png)
+*Hình 62: Cửa sổ Thiết lập Kiosk (`KioskDeployWindow` v2.0) — cấu hình cho Ubuntu Desktop (GNOME Shell)*
+
+![Thiết lập Kiosk cho Lubuntu LXQt](screenshots/kiosk-deploy-lubuntu-v2.png)
+*Hình 62b: Cửa sổ Thiết lập Kiosk cho Lubuntu (LXQt/Openbox) — lưu ý ẩn thanh panel LXQt cũng ẩn luôn Start Menu*
+
+![Thiết lập Kiosk cho Windows 10/11](screenshots/kiosk-deploy-windows-v2.png)
+*Hình 62c: Cửa sổ Thiết lập Kiosk cho Windows 10/11 — tự ẩn ô Sudo password và thẻ Reset màu màn hình*
+
+#### Tab "Config máy tính" & Tab "Config phần mềm"
+Mỗi tab có nút triển khai riêng (**Deploy Config máy tính** và **Deploy Config phần mềm**) để bạn có thể đổi ứng dụng Kiosk mà không cần chạy lại phần cấu hình hệ điều hành.
 
 ![Tab Config máy tính](screenshots/kiosk-deploy-tab-computer.png)
-*Hình 62: Tab Config máy tính — ô Kiosk user (autologin) và 2 cột ô tick: ① Ẩn giao diện GNOME, ② Hành vi máy / màn hình; mỗi dòng có dấu ❓ giải thích*
+*Hình 62d: Chi tiết các nhóm tùy chọn trên Tab Config máy tính*
 
 - **Kiosk user (autologin):** tài khoản trên máy ZCU sẽ được tự đăng nhập.
 - **Cột ① Ẩn giao diện GNOME:** Ẩn Top Bar, Ẩn nút Activities, Ẩn Workspace Switcher, Ẩn Dash, **Tắt Ubuntu Dock (thanh icon bên cạnh)** (mặc định tick ON), **Tắt Desktop Icons (icon trên desktop)** (mặc định **không tick** — giữ bật để icon shortcut app trên desktop click được, xem ghi chú F14 bên dưới).
@@ -978,15 +1014,17 @@ Cửa sổ "Deploy Kiosk Setup" gồm: khung máy đích, ô **Sudo password** (
 
 > 📱 **Lưu ý cho máy MÀN HÌNH CẢM ỨNG (không có bàn phím):** ô tick **"Ẩn nút Activities"** (Tab "🖥️ Config máy tính") ngoài việc ẩn nút Activities còn cài thêm một tiện ích **được cấu hình để chặn** các **cử chỉ cảm ứng** mở màn hình Activities overview (vuốt nhiều ngón, vuốt từ mép, chạm-giữ, di góc màn hình). Trên GNOME, các cử chỉ này không thể tắt bằng cấu hình thông thường — tiện ích vô hiệu màn hình overview theo mọi cách gọi, trong khi **thao tác chạm 1 ngón để dùng phần mềm vẫn hoạt động bình thường**. Cần **khởi động lại máy** để tiện ích có hiệu lực, và nên **nghiệm thu trực tiếp tại máy** sau khi cài: thử vuốt nhiều ngón / chạm-giữ trên màn hình cảm ứng để xác nhận overview không còn mở được. Nếu là máy có bàn phím, kết hợp thêm ô **"Khoá lối thoát kiosk (dconf lock)"** để chặn các phím tắt.
 
-#### Thực hiện Deploy
+#### Thực hiện Deploy & Thông báo "Reboot ngay / Để sau"
 
-**Bước 1:** Kiểm tra kỹ các lựa chọn ở cả 2 tab.
+**Bước 1:** Kiểm tra kỹ các lựa chọn ở tab muốn triển khai.
 
-**Bước 2:** Nhấn **🚀 Deploy**.
+**Bước 2:** Nhấn **Deploy Config máy tính** (hoặc **Deploy Config phần mềm**). Hệ thống tự so sánh với trạng thái đã đọc (Probe) và **chỉ thực thi các mục có thay đổi (Diff-only)**; nếu không có mục nào thay đổi, hệ thống thông báo bỏ qua để không mất thời gian.
 
-**Kết quả mong đợi:** Khung **💻 Nhật ký Deploy (Console Output)** hiện log từng bước cấu hình cho tới khi hoàn tất:
+**Bước 3 (Khởi động lại máy đích):** Khi có thay đổi liên quan đến **Autologin**, **Chặn Sleep** hoặc **Khóa lối thoát Kiosk (Lockdown)**, sau khi deploy xong phần mềm tự động hiển thị hộp thoại hỏi: **"Reboot ngay"** / **"Để sau"**.
+- Chọn **Reboot ngay**: CCU gửi lệnh khởi động lại ngay tới máy đích qua SSH để cấu hình Kiosk có hiệu lực tức thì.
+- Chọn **Để sau**: lưu cấu hình và tự khởi động lại máy đích thủ công sau.
 
-Log hiển thị lần lượt từng nhóm thiết lập được áp dụng theo các ô đã tick (cài extension ẩn giao diện, thiết lập autologin, tắt thông báo / khóa màn hình, đăng ký autostart phần mềm...) và kết thúc bằng dòng xác nhận deploy hoàn tất. Khởi động lại máy ZCU để toàn bộ thiết lập có hiệu lực.
+**Kết quả mong đợi:** Khung **Nhật ký Deploy (Console Output)** hiện log từng bước cấu hình (ghi rõ đường dẫn bộ script `.../Resources/scripts/linux-kiosk` hoặc `lubuntu-kiosk`) cho tới khi hoàn tất.
 
 **Trường hợp lỗi:** Thanh trạng thái dưới cùng hiển thị thông báo lỗi màu đỏ nêu rõ nguyên nhân (sai thông tin SSH, mất kết nối tới máy đích, hoặc script cấu hình trên máy ZCU chạy thất bại — ví dụ không áp dụng được Autologin do sai mật khẩu sudo). Deploy chỉ báo hoàn tất khi mọi bước cấu hình trên máy ZCU chạy thành công; riêng Autologin còn được đọc lại file cấu hình để xác nhận đã ghi đúng (log hiện dòng `AUTOLOGIN-VERIFIED`).
 
@@ -1356,6 +1394,24 @@ rm -rf ~/ipgs/remote-agent                            # xóa thư mục cài đ�
 sudo ufw delete allow 17600/tcp                       # (tùy chọn) đóng cổng trên tường lửa
 ```
 
+*(Hoặc trên màn hình chính CCU, nhấn **`⋯` → Gỡ remote** để gỡ tự động qua SSH.)*
+
+### 12.8 Cài đặt WinAgent trên máy đích Windows 10/11 (`KztekWinSetup`)
+
+Có **2 cách** cài `WinAgent` lên máy đích Windows 10/11 x64:
+1. **Từ xa qua SSH (CCU):** Nếu máy đích Windows đã bật OpenSSH Server, nhấn **Cài remote** trên CCU — wizard tự nhận diện Windows, tải `Resources\win-agent\win-x64` (~82 MB, ~220 file) qua SFTP và chạy `install-win-agent.ps1`.
+2. **Cài trực tiếp bằng USB (`KztekWinSetup`):**
+   - Dùng cho máy Windows chưa có SSH. Chép **nguyên** thư mục `publish\KztekWinSetup\` vào USB (trước đó chỉnh `config.ini`: đổi `SshPassword`, thu hẹp `AllowedClientIPs` theo dải mạng CCU, cấu hình `AutoLogon`, `Token` để trống để tự sinh).
+   - Trên máy đích Windows, chạy **`run.bat`** (tự xin quyền Administrator) để cài đồng thời OpenSSH Server + `WinAgent` (Windows Service + Session Worker).
+   - Kiểm tra kết quả tại file **`ket-qua.txt`** và dùng IP, `SshUser`/`SshPassword`, cổng `22`/`17600` để thêm máy vào CCU.
+
+### 12.9 Cài đặt ArmDrmAgent trên board Linux ARM64 DRM
+
+Dành cho board nhúng Linux ARM64 không chạy X11/Wayland:
+- Trên CCU, thêm board bằng IP + SSH user/password → nhấn **Cài remote**.
+- CCU tự nhận diện kiến trúc `arm64` / môi trường DRM, tải `Resources\arm-drm-agent\linux-arm64` qua SFTP và cấu hình `ArmDrmAgent` (chụp màn hình trực tiếp qua `libdrm` `/dev/dri/card*`, điều khiển chuột/cảm ứng qua `evdev` `/dev/input/event*`).
+- Không cần cài Xorg hay chuyển phiên X11 như trên Ubuntu/Lubuntu x64.
+
 **Nâng cấp phiên bản:** chạy lại trình cài (Cách 1 mục 9.1 hoặc Cách 2 mục 12.2) — trình cài tự dừng service cũ, ghi đè binary và khởi động lại. Cấu hình sẽ được ghi lại theo tham số nhập lần này, vì vậy **nhập lại đúng Token/cổng đang dùng** nếu không muốn phải cập nhật lại hồ sơ máy trên CCU.
 
 ---
@@ -1499,7 +1555,19 @@ A: Agent trên máy ZCU là bản cũ (dưới 1.2). Cập nhật qua nút **⚡
 A: Kiểm tra: (1) máy đã điền đúng địa chỉ MAC chưa (mục 4.1), (2) tính năng Wake-on-LAN đã bật trong BIOS máy ZCU chưa (kỹ thuật viên thiết lập), (3) máy ZCU còn cắm điện và cắm dây mạng không — WoL không hoạt động khi rút điện.
 
 **Q: Lỡ bấm "Xóa" nhầm một máy trong danh sách?**
-A: Thao tác xóa không hỏi lại và không hoàn tác được — thêm lại máy bằng **+ Thêm máy tính** với thông tin cũ. Việc xóa không ảnh hưởng máy ZCU thật.
+A: Thao tác xóa không hỏi lại và không hoàn tác được — thêm lại máy bằng **+ Thêm máy** với thông tin cũ (hoặc dùng **Thêm nhiều máy** nếu cần khôi phục cả dải IP). Việc xóa không ảnh hưởng máy đích thật.
+
+**Q: Chạy CCU trên Linux báo lỗi không có quyền thực thi hoặc mất danh sách máy khi chép từ Windows sang?**
+A: Luôn khởi chạy bằng `bash ./run-ccu.sh` để script tự cấp `chmod +x` cho `IPGS.RemoteControl.CcuUI`. Không chép `profiles.json` từ Windows sang Linux vì mật khẩu SSH/Token mã hóa DPAPI chỉ giải mã được trên máy Windows cũ — hãy thêm lại máy hoặc dùng nút **Lấy token của máy đích** / **Kiểm tra & lấy token** trong cửa sổ Thêm nhiều máy.
+
+**Q: Sau khi ẩn thanh panel LXQt trên Lubuntu, bấm phím Win không mở được Start Menu?**
+A: Đây là hành vi đúng của LXQt/Openbox khi triển khai Kiosk: thanh panel LXQt chứa cả Start Menu, nên khi chọn *Ẩn thanh panel LXQt* thì Start Menu cũng ẩn theo để khóa lối thoát Kiosk. Khi cần bảo trì, bỏ tick ô này và Deploy lại.
+
+**Q: Máy Ubuntu/Lubuntu hiển thị màn hình phụ ảo `eDP-1` dù chỉ cắm 1 màn hình HDMI?**
+A: Khi chạy **Cài remote** từ CCU (v2.0), `LinuxVirtualDisplayCleaner` tự động dò `/sys/class/drm` và `xrandr` để tắt `eDP-1` / `LVDS-*` / `Virtual-*` nếu phát hiện có màn hình ngoài (`HDMI-*`, `DP-*`, `VGA-*`, `DVI-*`) đang `connected`.
+
+**Q: Khi thêm/sửa máy báo lỗi `IP "..." đã tồn tại trong danh sách máy`?**
+A: Hệ thống chặn trùng IP để tránh xung đột hồ sơ kết nối. Kiểm tra lại máy đang có trong danh sách hoặc sửa trực tiếp hồ sơ máy đó thay vì tạo mới.
 
 **Q: Máy ZCU mất điện đột ngột / hỏng phần cứng thì phần mềm báo gì?**
 A: Các chấm trạng thái của máy chuyển đỏ ở chu kỳ kiểm tra kế tiếp; phiên điều khiển đang mở (nếu có) tự thử kết nối lại rồi báo lỗi đỏ. Đây là tình huống phần cứng — cần kiểm tra trực tiếp tại máy.
@@ -1523,14 +1591,13 @@ VP HCM: 6B11 Đường số 9, Khu phố 4, Phường An Khánh, TP. HCM
 
 ## Phụ lục A — Ghi chú về ảnh minh họa
 
-Toàn bộ 75 hình trong tài liệu được chụp trực tiếp từ phần mềm và thiết bị thật. Các mục bổ sung ở phiên bản 1.1 (5.1.7–5.1.10 và 13.6) hiện mô tả bằng lời, chưa có ảnh chụp. Riêng 4 thao tác dưới đây được mô tả bằng lời thay vì ảnh chụp, do việc thực hiện thật sẽ thay đổi cấu hình của máy đang vận hành:
+Tài liệu phiên bản 2.0 kết hợp bộ ảnh chụp thực tế từ phần mềm và ảnh kết xuất trực tiếp từ giao diện Avalonia (`IPGS.RemoteControl.CcuUI` v2.0) cho các cửa sổ mới/nâng cấp (`ConnectionEntryWindow`, `ComputerEditWindow` cảnh báo trùng IP, `BulkAddComputersWindow` 4 bước, `MultiRemoteWindow` Auto-Grid/Tab/Sidebar, `KioskDeployWindow` 3 HĐH, `DualPaneFileWindow`, `VirtualKeyboardWindow`), cùng sơ đồ kiến trúc tổng quan `.png` (`architecture-overview-v2.png`). Một số log console chi tiết khi thao tác trên thiết bị thật được mô tả bằng lời để không làm thay đổi cấu hình máy đang vận hành:
 
 | Thao tác | Vị trí trong tài liệu |
 |---|---|
 | Log console khi chạy script `setup-zcu-agent.sh` trên máy ZCU | Mục 12.2 |
 | Log console khi cài gói phần mềm từ xa hoàn tất | Mục 9.2 |
-| Log console khi Deploy chế độ Kiosk | Mục 9.3 |
-| Thông báo lỗi khi Deploy Kiosk thất bại | Mục 9.3 |
+| Hộp thoại xác nhận "Reboot ngay / Để sau" sau Deploy Kiosk | Mục 9.3 |
 
 ---
 

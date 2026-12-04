@@ -108,11 +108,54 @@ if [ "$EUID" -eq 0 ]; then
     exit 1
 fi
 
+_uid="$(id -u)"
+_x11_env_init() {
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$_uid}"
+    local sysenv
+    sysenv="$(systemctl --user show-environment 2>/dev/null || true)"
+    _import_sysenv() {
+        local key="$1" val
+        val="$(printf '%s\n' "$sysenv" | sed -n "s/^${key}=//p" | head -n1)"
+        [ -n "$val" ] && export "${key}=${val}" || true
+    }
+    _import_sysenv XDG_CONFIG_DIRS
+    _import_sysenv XDG_DATA_DIRS
+    _import_sysenv XDG_MENU_PREFIX
+    _import_sysenv XDG_SESSION_DESKTOP
+    _import_sysenv XDG_CONFIG_HOME
+    _import_sysenv XDG_DATA_HOME
+    _import_sysenv QT_QPA_PLATFORMTHEME
+    export XDG_MENU_PREFIX="${XDG_MENU_PREFIX:-lxqt-}"
+    if [ -z "${DISPLAY:-}" ]; then
+        DISPLAY="$(printf '%s\n' "$sysenv" | sed -n 's/^DISPLAY=//p' | head -n1)"
+    fi
+    export DISPLAY="${DISPLAY:-:0}"
+    if [ -z "${XAUTHORITY:-}" ] || [ ! -r "${XAUTHORITY:-}" ]; then
+        local xa
+        xa="$(printf '%s\n' "$sysenv" | sed -n 's/^XAUTHORITY=//p' | head -n1)"
+        [ -n "$xa" ] && [ -r "$xa" ] || xa="$(ls "$HOME/.Xauthority" "/run/user/$_uid/gdm/Xauthority" "/run/user/$_uid"/xauth_* /tmp/xauth_* 2>/dev/null | head -n1 || true)"
+        [ -n "$xa" ] && [ -r "$xa" ] || xa="$(ps -eo comm,args 2>/dev/null | awk '$1 ~ /^Xorg/ { for (i=2; i<=NF; i++) if ($i=="-auth" && i<NF) { print $(i+1); exit } }')"
+        if [ -n "$xa" ]; then export XAUTHORITY="$xa"; fi
+    fi
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        local dbus
+        dbus="$(printf '%s\n' "$sysenv" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n1)"
+        if [ -n "$dbus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="$dbus"
+        elif [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+        fi
+    fi
+}
+
 # ─────────────────────────────────────────────────────────────
 # [1/9] Chặn suspend/sleep + tắt DPMS/screensaver X11 — cơ chế DE-agnostic (systemd +
 # X11 core, không phụ thuộc GNOME hay LXQt) nên dùng được thay cho gsettings power.
 if [ "$DEPLOY_SCOPE" != "software" ]; then
-if [ "$BLOCK_SLEEP" = "1" ]; then
+_x11_env_init
+if [ "${SKIP_SLEEP:-0}" = "1" ]; then
+    echo "=== [1/9] [SKIP] Giữ nguyên cấu hình Sleep/DPMS (SKIP_SLEEP=1) ==="
+elif [ "$BLOCK_SLEEP" = "1" ]; then
     echo "=== [1/9] Chặn suspend/sleep + tắt DPMS/screensaver ==="
     _sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
     xset s off 2>/dev/null || true
@@ -132,6 +175,9 @@ OB_DIR="$HOME/.config/openbox"
 OB_RC="$OB_DIR/rc.xml"
 mkdir -p "$OB_DIR"
 
+if [ "${SKIP_LOCK_DESKTOP:-0}" = "1" ]; then
+    echo "=== [2/9] [SKIP] Giữ nguyên cấu hình số desktop Openbox (SKIP_LOCK_DESKTOP=1) ==="
+else
 # XÁC MINH THẬT trên Lubuntu 22.04 (192.168.21.39, gói lxqt-session 0.17, openbox
 # 3.6.1): package "openbox" chỉ ship /etc/xdg/openbox/rc.xml — KHÔNG có file nào tên
 # "lxqt-rc.xml" trên toàn hệ thống, và không có symlink openbox-lxqt (kiểu
@@ -174,8 +220,14 @@ if [ -f "$OB_RC" ]; then
             sed -i '/<desktops>/,/<\/desktops>/ s|<number>[0-9]*</number>|<number>4</number>|' "$OB_RC"
         fi
     fi
+    if [ "${SKIP_LOCKDOWN:-0}" = "1" ] && [ "$LOCKDOWN_SHELL" = "1" ]; then
+        chmod 444 "$OB_RC" 2>/dev/null || true
+        _sudo chattr +i "$OB_RC" 2>/dev/null || true
+    fi
+    openbox --reconfigure >/dev/null 2>&1 || true
 else
     echo "CẢNH BÁO: không tìm thấy $OB_RC hoặc mẫu hệ thống — bỏ qua bước khoá desktop. Đăng nhập vào LXQt 1 lần rồi chạy lại." >&2
+fi
 fi
 
 # ─────────────────────────────────────────────────────────────
@@ -193,7 +245,9 @@ _detect_dm() {
 }
 
 # ─────────────────────────────────────────────────────────────
-if [ "$ENABLE_AUTOLOGIN" = "1" ]; then
+if [ "${SKIP_AUTOLOGIN:-0}" = "1" ]; then
+    echo "=== [3/9] [SKIP] Giữ nguyên cấu hình Autologin (SKIP_AUTOLOGIN=1) ==="
+elif [ "$ENABLE_AUTOLOGIN" = "1" ]; then
     DM_NAME="$(_detect_dm)"
     echo "=== [3/9] Autologin cho user '$KIOSK_USER' (display manager: ${DM_NAME:-không rõ}) ==="
     AUTOLOGIN_OK=0
@@ -310,6 +364,9 @@ fi # [DEPLOY_SCOPE != machine]
 # được cất vào $OB_KEYBIND_STORE, bỏ tick → chèn lại đúng các keybind đó.
 OB_KEYBIND_STORE="$OB_DIR/kiosk-removed-keybinds.xml"
 if [ "$DEPLOY_SCOPE" != "software" ]; then
+if [ "${SKIP_LOCKDOWN:-0}" = "1" ]; then
+    echo "=== [6/9] [SKIP] Giữ nguyên cấu hình khoá phím tắt (SKIP_LOCKDOWN=1) ==="
+else
 if [ -f "$OB_RC" ]; then
     _sudo chattr -i "$OB_RC" 2>/dev/null || true
     chmod u+w "$OB_RC" 2>/dev/null || true
@@ -362,7 +419,8 @@ PYEOF
         fi
 
         # Chạy qua SSH không có DISPLAY, openbox in "Failed to open the display" ra STDOUT
-        # → nuốt cả stdout lẫn stderr.
+        # → nuốt cả stdout lẫn stderr, nhưng vẫn nạp DISPLAY/XAUTHORITY thật nếu X11 đang chạy.
+        _x11_env_init
         openbox --reconfigure >/dev/null 2>&1 || true
         chmod 444 "$OB_RC" 2>/dev/null || true
         _sudo chattr +i "$OB_RC" 2>/dev/null || echo "  CẢNH BÁO: không set immutable (chattr +i) — filesystem có thể không hỗ trợ (VD overlayfs)." >&2
@@ -397,6 +455,7 @@ PYEOF
         else
             echo "  → Không có keybind nào bị kiosk xoá trước đó — chỉ gỡ read-only."
         fi
+        _x11_env_init
         openbox --reconfigure >/dev/null 2>&1 || true
         echo "  → Đã gỡ read-only khỏi $OB_RC."
     fi
@@ -467,10 +526,37 @@ with open(path, "w", encoding="utf-8") as f:
     cp.write(f, space_around_delimiters=False)
 print(f"  -> Da doi Enabled={want} cho {changed} phim tat (lxqt-globalkeyshortcuts).")
 PYEOF
-        # lxqt-globalkeyshortcutsd chỉ đọc file lúc khởi động — kill để lxqt-session respawn
-        # (best-effort; chắc chắn nhất là đăng nhập lại).
-        pkill -x lxqt-globalkeyshortcutsd 2>/dev/null || true
-        echo "  → Đã ghi $GKS_CONF (hiệu lực ngay nếu daemon tự respawn, chắc chắn nhất là đăng nhập lại)."
+        # lxqt-globalkeysd chỉ đọc file lúc khởi động — kill để lxqt-session respawn;
+        # nếu sau 0.5s chưa tự respawn thì tự bật lại detached với đầy đủ biến X11/DBus.
+        # LƯU Ý: "lxqt-globalkeysd" dài 16 ký tự trong khi /proc/<pid>/comm cắt còn 15 ký tự
+        # ("lxqt-globalkeys") → "pkill -x lxqt-globalkeysd" / "pgrep -x lxqt-globalkeysd"
+        # luôn trượt (không match). Phải dò prefix '^lxqt-globalkeys' rồi kiểm tra /proc/$p/cmdline.
+        _gks_pids() {
+            local p cmd0
+            for p in $(pgrep -u "$_uid" '^lxqt-globalkeys' 2>/dev/null || true); do
+                cmd0=""
+                IFS= read -r -d '' cmd0 < "/proc/$p/cmdline" 2>/dev/null || true
+                case "$cmd0" in
+                    lxqt-globalkeysd|*/lxqt-globalkeysd) printf '%s\n' "$p" ;;
+                esac
+            done
+        }
+        _old_gks="$(_gks_pids)"
+        if [ -n "$_old_gks" ]; then
+            kill $_old_gks 2>/dev/null || true
+        fi
+        sleep 0.5
+        if pgrep -u "$_uid" -x lxqt-session >/dev/null 2>&1 && [ -z "$(_gks_pids)" ]; then
+            _x11_env_init
+            export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-LXQt}"
+            if command -v systemd-run >/dev/null 2>&1 && timeout 2 systemd-run --user --scope --quiet -- true >/dev/null 2>&1; then
+                nohup systemd-run --user --scope --quiet -- lxqt-globalkeysd >/dev/null 2>&1 </dev/null &
+            else
+                setsid nohup lxqt-globalkeysd >/dev/null 2>&1 </dev/null &
+            fi
+            echo "  → Đã khởi động lại lxqt-globalkeysd ngay trong phiên X11 hiện tại."
+        fi
+        echo "  → Đã ghi $GKS_CONF (hiệu lực ngay nếu daemon đã tải lại, chắc chắn nhất là đăng nhập lại)."
         echo "  Backup: $GKS_CONF.bak-*"
     else
         echo "CẢNH BÁO: không có python3 — bỏ qua khoá/gỡ khoá phím tắt lxqt-globalkeyshortcuts." >&2
@@ -478,6 +564,7 @@ PYEOF
 else
     echo "CẢNH BÁO: không tìm thấy $GKS_CONF hoặc mẫu hệ thống — bỏ qua bước khoá phím tắt thật. Đăng nhập vào LXQt 1 lần rồi chạy lại." >&2
 fi
+fi # [SKIP_LOCKDOWN != 1]
 fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
@@ -548,7 +635,9 @@ fi # [DEPLOY_SCOPE != machine]
 # FIX: trước đây 2 dòng if bị đảo thứ tự → bỏ tick Firewall thì KHÔNG ufw disable, còn
 # tick Firewall + "Deploy Config phần mềm" lại chạy nhánh else → ufw disable nhầm.
 if [ "$DEPLOY_SCOPE" != "software" ]; then
-if [ "$ENABLE_FIREWALL" = "1" ]; then
+if [ "${SKIP_FIREWALL:-0}" = "1" ]; then
+    echo "=== [8/9] [SKIP] Giữ nguyên cấu hình tường lửa ufw (SKIP_FIREWALL=1) ==="
+elif [ "$ENABLE_FIREWALL" = "1" ]; then
     echo "=== [8/9] Bật tường lửa ufw ==="
     if ! command -v ufw >/dev/null 2>&1; then
         _sudo apt-get install -y -qq ufw 2>&1 || true

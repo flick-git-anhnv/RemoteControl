@@ -63,6 +63,9 @@
 | G049 | `LD_LIBRARY_PATH=/oem/usr/lib` trên RV1126B làm crash `libSkiaSharp.so` (`undefined symbol: FT_Set_Var_Design_Coordinates`), Avalonia DRM ghi đè in-place `Plane 59 AR24` (`95.74%` không đổi `FbId`), và Tier 1 Multi-Core + NEON + `libturbojpeg.so` 2-stage pipeline nâng Camera-On lên `14.03–14.43 FPS` (Home `27.79 FPS`) | 2026-11-19 |
 | G050 | Lỗi rớt kết nối SFTP `10054 WSAECONNRESET` (`0 bytes`) khi upload `.deb` `141 MB` qua cầu Wi-Fi↔Ethernet PMTUD Black Hole (`end0 mtu 1500` quảng bá `TCP MSS = 1460`) & lỗi `10060 WSAETIMEDOUT` sau 19s khi `UninstallAsync` (`dpkg -P ilocker`) xoá `/opt/ilocker` lúc `ilocker-fb.service` đang mở camera/MPP/NPU gây hard-reset board | 2026-11-19 |
 | G051 | Upload SFTP `4 KB` (`DefaultSftpBufferSize = 4096u`) phình CPU `sftp-server` lên `93.9%` (`207 MB` RSS, `~0.095 MB/s` / `~25 phút` cho `141.97 MiB`) trên ARM64 RV1126B — chuyển sang `ScpClient` (`64 KB` buffer + `TryClampLinuxMtuForLargeTransfer` `MTU=1400`) với fallback `SftpClient` (`32 KB` → `1 KB`) đạt `3.43 MB/s` (`41.382 s`, ~36× nhanh hơn) và `0` bloat `sftp-server` | 2026-11-19 |
+| G052 | "Cài lại remote" / restart agent trên Lubuntu headless làm cửa sổ remote đen tới khi reboot: `pcmanfm-qt --desktop` + `lxqt-panel` do agent bật lại nằm trong cgroup `ipgs-remote-agent.service` nên bị systemd giết theo | 2026-11-26 |
+| G053 | Linux `/proc/<pid>/comm` cắt tên tiến trình còn 15 ký tự (`TASK_COMM_LEN=16`) khiến `pkill -x lxqt-globalkeysd` / `pgrep -x lxqt-globalkeysd` (16 ký tự) luôn trượt 0 match | 2026-11-26 |
+| G054 | Bật lại `lxqt-panel` / `lxqt-globalkeysd` / `pcmanfm-qt` từ SSH hoặc `ZcuAgent` thiếu `XDG_CONFIG_DIRS` / `XDG_DATA_DIRS` / `XDG_MENU_PREFIX=lxqt-` làm panel mất config Lubuntu và `mainmenu` báo thiếu `lxqt-applications.menu` | 2026-11-27 |
 
 ---
 
@@ -1444,3 +1447,62 @@ Sau khi khắc phục lỗi rớt kết nối `10054` bằng `TryClampLinuxMtuFo
    - `InstallAsync` tự clamp `end0` về `mtu 1400` (`MTU_AFTER: mtu 1400`), upload hoàn toàn qua **SCP (`64 KB`)** không cần fallback SFTP: `0%` (`14:06:50.320`) → `100%` (`14:07:31.702`) trong **`41.382 s`** (`42.8 s` toàn pha SCP), tốc độ duy trì **`3.43 MB/s`** (`3.32 MB/s` trung bình pha) — **nhanh gấp ~36×** so với `~25 phút` (`~0.095 MB/s`) của `4 KB` SFTP, **`0` bloat `sftp-server`**, tổng `InstallAsync` (`upload + dpkg -i + post-install`) `151.224 s`, `UPLOADS_LEFT: NONE`, `ilocker-fb`: `active`.
 
 **Lần đầu gặp:** WF-FEATURE / `PLAN-fast-scp-upload-192-168-21-33-2026-11-19` (2026-11-19)
+
+---
+
+## G052 — "Cài lại remote" / restart agent trên Lubuntu headless làm cửa sổ remote đen tới khi reboot: `pcmanfm-qt --desktop` + `lxqt-panel` do agent bật lại nằm trong cgroup `ipgs-remote-agent.service` nên bị systemd giết theo
+
+**Ngày phát hiện:** 2026-11-26
+**Môi trường:** Lubuntu (LXQt/SDDM) KHÔNG cắm màn hình, ZcuAgent chạy bằng systemd user service (`KillMode` mặc định = `control-group`)
+
+**Vấn đề:**
+Cài remote lần đầu bình thường. Bấm "Cài lại remote" (hoặc "Khởi động lại Remote Agent", hoặc agent tự restart sau crash) → mở remote chỉ thấy màn hình đen; khởi động lại máy đích thì hết.
+
+**Nguyên nhân:**
+1. Máy headless khởi động ở `1024x768` → `HeadlessResolutionAdapter` nâng lên `1920x1080_60.00` rồi làm mới LXQt (G041): `pkill` desktop/panel của lxqt-session rồi tự bật lại bằng `nohup pcmanfm-qt --desktop` / `nohup lxqt-panel` từ trong agent.
+2. `nohup` không đổi cgroup → hai tiến trình này thuộc cgroup của `ipgs-remote-agent.service`. Installer `systemctl --user stop/restart` → systemd giết sạch cgroup → desktop + panel chết theo. lxqt-session không biết đến 2 tiến trình này nên không bật lại.
+3. Agent mới lên: màn hình đã `1920x1080` → không áp lại; `HasUndersizedLxqtWindows` không thấy cửa sổ desktop/panel nào (đã chết) → không làm mới → chỉ còn nền đen của root window. Reboot → lxqt-session tự bật lại desktop/panel.
+4. Lần cài đầu không bị vì trước đó chưa có agent nào "giữ" desktop/panel; máy có màn hình thật không bị vì không qua nhánh làm mới LXQt.
+
+**Cách xử lý:**
+1. `HeadlessResolutionAdapter.BuildLxqtRefreshBashScript`: bật desktop/panel qua `systemd-run --user --scope` (scope riêng, không thuộc cgroup agent); không dùng được `systemd-run` thì lùi về `nohup`.
+2. `LxqtShellRestorer` + installer Linux: trước khi stop agent ghi nhận desktop/panel đang chạy (`pgrep -x` + đọc `/proc/<pid>/cmdline`, KHÔNG dùng `pgrep -f` vì tự khớp dòng lệnh bash của SSH); sau `systemctl --user restart` bật lại đúng cái đã mất (lo lượt cài lại đầu tiên khi agent cũ còn giữ desktop/panel). Cái vốn không chạy (Kiosk đã tắt panel/desktop) thì không đụng tới.
+3. Kiểm tra nhanh trên máy đích: `systemctl --user status ipgs-remote-agent` — mục `CGroup:` KHÔNG được có `pcmanfm-qt`/`lxqt-panel`.
+
+**Lần đầu gặp:** WF-BUGFIX / Cửa sổ remote đen sau khi cài lại remote, reboot máy đích thì hết (2026-11-26)
+
+---
+
+## G053 — Linux `/proc/<pid>/comm` cắt tên tiến trình còn 15 ký tự (`TASK_COMM_LEN=16`) khiến `pkill -x lxqt-globalkeysd` / `pgrep -x lxqt-globalkeysd` luôn trả về 0 match
+
+**Ngày phát hiện:** 2026-11-26
+**Môi trường:** Lubuntu 22.04/24.04 (`procps-ng` `pgrep`/`pkill`), `scripts/lubuntu-kiosk/2-configure-system.sh`
+
+**Vấn đề:**
+Khi khoá/mở khoá phím tắt LXQt (`~/.config/lxqt/globalkeyshortcuts.conf`) rồi gọi `pkill -u "$USER" -x lxqt-globalkeysd` và kiểm tra `! pgrep -u "$USER" -x lxqt-globalkeysd`, tiến trình `lxqt-globalkeysd` đang chạy không hề bị dừng mà lại spawn thêm một tiến trình `lxqt-globalkeysd` thứ hai, khiến daemon cũ vẫn giữ grab `Super_L` / `Control+Alt+T` / `Meta+R`.
+
+**Nguyên nhân:**
+Kernel Linux giới hạn `TASK_COMM_LEN = 16` byte (tối đa **15 ký tự** + `\0`) trong `/proc/<pid>/comm`. Tên binary `lxqt-globalkeysd` dài **16 ký tự**, nên `comm` bị cắt còn `"lxqt-globalkeys"`. Lệnh `pgrep -x` / `pkill -x` so khớp theo `comm`, vì vậy pattern 16 ký tự `lxqt-globalkeysd` luôn trượt (0 match). Trong khi đó dùng `pgrep -f` lại dễ tự khớp chính dòng lệnh SSH bash (xem G052).
+
+**Cách xử lý:**
+Dò theo prefix `pgrep -u "$_uid" '^lxqt-globalkeys'` (15 ký tự, không dùng `-f`) rồi đọc `argv[0]` từ `/proc/$p/cmdline` kiểm tra `lxqt-globalkeysd|*/lxqt-globalkeysd` trước khi `kill` / kiểm tra respawn.
+
+**Lần đầu gặp:** WF-BUGFIX / `PLAN-fix-kiosk-panel-winkey-reboot-2026-11-26` (STEP 1.2 Tech Lead Review, 2026-11-26)
+
+---
+
+## G054 — Bật lại `lxqt-panel` / `lxqt-globalkeysd` / `pcmanfm-qt` từ SSH hoặc `ZcuAgent` thiếu `XDG_CONFIG_DIRS` / `XDG_DATA_DIRS` / `XDG_MENU_PREFIX=lxqt-` làm panel mất config Lubuntu và `mainmenu` báo thiếu `lxqt-applications.menu`
+
+**Ngày phát hiện:** 2026-11-27
+**Môi trường:** Lubuntu 22.04/24.04 (LXQt), `scripts/lubuntu-kiosk/1-install-software.sh`, `2-configure-system.sh`, `HeadlessResolutionAdapter.cs`, `LxqtShellRestorer.cs`
+
+**Vấn đề:**
+Khi bỏ ẩn panel hoặc khởi động lại `lxqt-panel` / `lxqt-globalkeysd` / `pcmanfm-qt --desktop` từ phiên SSH non-interactive hoặc `ipgs-remote-agent.service` (`ZcuAgent`), `lxqt-panel` hiện giao diện mặc định trống/sai cấu hình Lubuntu và bấm phím Windows (`Super_L`) mở `mainmenu` không nạp được `lxqt-applications.menu`.
+
+**Nguyên nhân:**
+Các biến `XDG_CONFIG_DIRS` (`/etc/xdg/xdg-Lubuntu:/etc/xdg`), `XDG_DATA_DIRS`, `XDG_MENU_PREFIX=lxqt-`, `XDG_SESSION_DESKTOP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `QT_QPA_PLATFORMTHEME` do `startlxqt` nạp vào `systemd --user` environment không tồn tại trong môi trường SSH / service (và không tự động truyền qua `systemd-run --user --scope` nếu chưa export ở tiến trình gọi).
+
+**Cách xử lý:**
+Nạp an toàn dưới `set -e` (không dùng `eval`, luôn double-quote `export "${k}=${v}"` + `|| true`) cả 7 biến trên từ `systemctl --user show-environment 2>/dev/null || true` kèm fallback `export XDG_MENU_PREFIX="${XDG_MENU_PREFIX:-lxqt-}"` trong `_x11_env_init()` (`1-install-software.sh`, `2-configure-system.sh`), `HeadlessResolutionAdapter.BuildX11AndDbusEnvPrelude()`, và `LxqtShellRestorer.BuildRestoreCommand()`.
+
+**Lần đầu gặp:** WF-BUGFIX / `PLAN-fix-lxqt-xdg-env-2026-11-27` (2026-11-27)

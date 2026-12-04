@@ -47,6 +47,61 @@ public class ComputerProfileStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveMany_AddsNewAndMergesSameHostPort_PersistsAll()
+    {
+        _store.Save(new ComputerProfile { Name = "Cũ", Host = "192.168.1.10", Port = 17600, Token = "old" });
+
+        _store.SaveMany(new[]
+        {
+            new ComputerProfile { Name = "PC1", Host = "192.168.1.10", Port = 17600, Token = "new", SshUsername = "kztek", SshPassword = "pw" },
+            new ComputerProfile { Name = "PC2", Host = "192.168.1.11", Port = 17600, TlsCertFingerprint = "AB12" },
+        });
+
+        var reloaded = new ComputerProfileStore(_tempFile).GetAll();
+        Assert.Equal(2, reloaded.Count);
+        var merged = Assert.Single(reloaded, p => p.Host == "192.168.1.10");
+        Assert.Equal("PC1", merged.Name);
+        Assert.Equal("new", merged.Token);
+        Assert.Equal("pw", merged.SshPassword);   // mã hoá khi lưu, giải mã khi đọc lại
+        Assert.Equal("AB12", Assert.Single(reloaded, p => p.Host == "192.168.1.11").TlsCertFingerprint);
+    }
+
+    [Fact]
+    public void MarkAgentRemoved_ClearsTokenAndPinnedFingerprint_KeepsSsh()
+    {
+        var p = _store.Save(new ComputerProfile
+        {
+            Name = "PC1", Host = "192.168.1.5", Port = 17600, Token = "tok",
+            SshUsername = "kztek", SshPassword = "pw", TlsCertFingerprint = "ABCD"
+        });
+
+        Assert.True(_store.MarkAgentRemoved(p.Id));
+        Assert.False(_store.MarkAgentRemoved("khong-ton-tai"));
+
+        var reloaded = Assert.Single(new ComputerProfileStore(_tempFile).GetAll());
+        Assert.Equal("", reloaded.Token);
+        Assert.Null(reloaded.TlsCertFingerprint);
+        Assert.Equal("192.168.1.5", reloaded.Host);
+        Assert.Equal("kztek", reloaded.SshUsername);
+        Assert.Equal("pw", reloaded.SshPassword);
+    }
+
+    [Fact]
+    public void DeleteMany_RemovesOnlyGivenIds_AndPersists()
+    {
+        var a = _store.Save(new ComputerProfile { Name = "A", Host = "192.168.1.1" });
+        var b = _store.Save(new ComputerProfile { Name = "B", Host = "192.168.1.2" });
+        var c = _store.Save(new ComputerProfile { Name = "C", Host = "192.168.1.3" });
+
+        int removed = _store.DeleteMany(new[] { a.Id, c.Id.ToUpperInvariant(), "khong-ton-tai" });
+
+        Assert.Equal(2, removed);
+        var reloaded = new ComputerProfileStore(_tempFile).GetAll();
+        Assert.Equal(b.Id, Assert.Single(reloaded).Id);
+        Assert.Equal(0, _store.DeleteMany(Array.Empty<string>()));
+    }
+
+    [Fact]
     public void Save_ExistingProfile_PreservesTlsCertFingerprint()
     {
         var profile = new ComputerProfile

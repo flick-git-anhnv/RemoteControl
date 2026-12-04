@@ -432,7 +432,7 @@ public class NetworkConfigWindow : Window
 
             if (_dhcp)
             {
-                SetStatus("Đã gửi lệnh chuyển sang DHCP. Địa chỉ mới do router cấp — hãy xem trên router/quét mạng rồi sửa địa chỉ máy.");
+                SetStatus("Đã gửi lệnh chuyển sang DHCP. Địa chỉ mới do router cấp — hãy xem trên router (hoặc 'Thêm nhiều máy' → Quét) rồi sửa địa chỉ máy.");
                 Log("ℹ️ DHCP: máy remote không biết IP mới. Dùng 'Sửa thông tin' để nhập IP mới khi biết.");
                 return;
             }

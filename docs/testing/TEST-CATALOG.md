@@ -1,8 +1,8 @@
 # TEST CATALOG — IPGS.RemoteControl (tổ chức theo cụm defect)
 
-> Cập nhật: 2026-11-19 (cập nhật cụm `C09-CcuUI` theo `PLAN-multi-remote-redesign-2026-11-19` & `C06-ProvisioningInstall`) · Dự án test: `IPGS.RemoteControl.Tests` (xUnit, net9.0)
-> Lượt chạy regression gần nhất (`Status!=KnownDefect`, offline): **989 case — 953 đạt, 0 trượt, 36 bỏ qua** (`Cluster=C09-CcuUI`: **59 đạt, 0 trượt**; `Cluster=C06-ProvisioningInstall`: **212 đạt, 0 trượt**; `Cluster=C14-ArmDrm`: **28 đạt, 0 trượt**; `Cluster=C03-AgentStreaming&Status!=KnownDefect`: **72 đạt, 0 trượt**).
-> Lưu ý: Bảng chi tiết §2 dưới đây giữ mốc nền ngày 2026-11-18 cho các cụm chưa kiểm đếm lại (`C01`–`C02`, `C04`–`C05`, `C07`, `C10`–`C12`); các cụm **`C03-AgentStreaming` (`77` case: `72` đạt + `5` KnownDefect)**, **`C06-ProvisioningInstall` (`212` case `Status!=KnownDefect` / `215` tổng cụm)**, **`C08-DeviceMgmt` (`65` case)**, **`C09-CcuUI` (`59` case)**, **`C13-E2E` (`36` case / 4 target)** và **`C14-ArmDrm` (`28` case)** đã được đồng bộ số liệu thực tế ngày 2026-11-19 (tổng toàn assembly `IPGS.RemoteControl.Tests` hiện là **1.017** case: `989` `Status!=KnownDefect` + `28` `KnownDefect`).
+> Cập nhật: 2026-12-03 (cập nhật cụm `C07-Kiosk` theo `PLAN-kiosk-display-rotation-config-2026-12-03`) · Dự án test: `IPGS.RemoteControl.Tests` (xUnit, net9.0)
+> Lượt chạy regression gần nhất (`Status!=KnownDefect`, offline): **1.206 case — 1.170 đạt, 0 trượt, 36 bỏ qua** (`Cluster=C07-Kiosk`: **82 đạt, 0 trượt**; `Cluster=C09-CcuUI`: **127 đạt, 0 trượt**; `Cluster=C06-ProvisioningInstall`: **212 đạt, 0 trượt**; `Cluster=C14-ArmDrm`: **28 đạt, 0 trượt**; `Cluster=C03-AgentStreaming&Status!=KnownDefect`: **72 đạt, 0 trượt**).
+> Lưu ý: Bảng chi tiết §2 dưới đây giữ mốc nền trước đó cho các cụm chưa kiểm đếm lại (`C01`–`C02`, `C04`–`C05`, `C10`–`C12`); các cụm **`C03-AgentStreaming` (`77` case: `72` đạt + `5` KnownDefect)**, **`C06-ProvisioningInstall` (`212` case `Status!=KnownDefect` / `215` tổng cụm)**, **`C07-Kiosk` (`82` case)**, **`C08-DeviceMgmt` (`65` case)**, **`C09-CcuUI` (`127` case)**, **`C13-E2E` (`36` case / 4 target)** và **`C14-ArmDrm` (`28` case)** đã được đồng bộ số liệu thực tế (tổng `Status!=KnownDefect` ngày 2026-12-03 là **1.206** case: `1.170` Passed + `36` Skipped).
 
 ## 1. Triết lý & cách dùng
 
@@ -36,9 +36,9 @@ Lưu ý:
 | **C04-DisplayResolution** | `X11DisplayResolver`, `HeadlessResolutionAdapter`, `LinuxVirtualDisplayCleaner`, map toạ độ CCU | 48 | 0 | 0 | Trung bình |
 | **C05-FileTransfer** | `FileTransferHandler` (agent), tải lên/tải về/ghi đè/thư mục lồng/copy trên máy đích, chặn tải vượt kích thước ở CCU | 57 | 6 | 0 | **Cao** |
 | **C06-ProvisioningInstall** | Cài agent, SCP (`ScpClient` `64 KB`) ưu tiên + SFTP (`32 KB` → `1 KB`) dự phòng, `OperationTimeout 3m`/`5m`, `KeepAlive 15s`, clamp MTU `1400`, retry `10054`/`10060`, lệnh PowerShell, `SshClientFactory` (loại PQ KEX + fallback Windows), cài/gỡ/update app (`ilocker`, pre-stop systemd service, post-purge cleanup best-effort) | 212 | 0 | 0 | Cao |
-| **C07-Kiosk** | Script kiosk Windows, nhận diện máy đích kiosk Linux | 23 | 0 | 0 | Trung bình |
+| **C07-Kiosk** | Script kiosk Windows, nhận diện máy đích kiosk Linux, xoay màn hình Xorg (`10-monitor.conf`) & cảm ứng độc lập (`99-calibration.conf` / `xinput`) | 82 | 0 | 0 | Trung bình |
 | **C08-DeviceMgmt** | Thẻ máy, trạng thái (`ComputerStatusChecker` in-flight dedupe), Health Monitor, mạng, WoL, quét mạng, dò vân tay TLS | 65 | 0 | 0 | Thấp–TB |
-| **C09-CcuUI** | `ConnectionEntryWindow` (bắt buộc tick chọn thiết bị), `MultiRemoteWindow` (Auto-Grid, ô trống, kéo thả đổi chỗ / kéo máy vào, lưới đầy tự mở rộng, scroll/viewport, custom dim clamp, sidebar search/filter), `RemoteScreenViewModel` (Uniform stretch, cleanup), lặp phím Delete, ẩn con trỏ, hook phím hệ thống, ghi phiên AVI | 59 | 0 | 0 | Thấp |
+| **C09-CcuUI** | `ComputerEditWindow` (`ValidateHostDuplicate`), `BulkAddComputersWindow` (`ClearMessage`, quét/lọc/đánh số), `ConnectionEntryWindow` (bắt buộc tick chọn thiết bị), `MultiRemoteWindow` (Auto-Grid, ô trống, kéo thả đổi chỗ / kéo máy vào, lưới đầy tự mở rộng, scroll/viewport, custom dim clamp, sidebar search/filter), `RemoteScreenViewModel` (Uniform stretch, cleanup), lặp phím Delete, ẩn con trỏ, hook phím hệ thống, ghi phiên AVI | 127 | 0 | 0 | Thấp |
 | **C10-Windows** | WinAgent: bảng phím (2 chế độ) đối chiếu với phím CCU gửi, toạ độ chuột nhiều màn hình; `install-win-agent.ps1`, script golden image/USB | 275 | 0 | 0 | Cao |
 | **C11-Ubuntu** | Tắt Wayland (GDM), bộ cài tay, tham số kiosk GNOME khớp CCU, keysym X11 hợp lệ | 15 | 1 | 0 | Cao |
 | **C12-Lubuntu** | Script kiosk Lubuntu (SDDM/Openbox/LXQt), tham số khớp CCU, bộ cài tay; định dạng mọi script đóng gói (LF/BOM/ASCII, bản Resources = bản nguồn) | 21 | 8 | 0 | Cao |
@@ -261,7 +261,7 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `BuildPersistentDisableSudoScript_Lubuntu_WithExternalEdidAndVirtual_NeverAddsGrubForceEnable`
 - `BuildPersistentDisableSudoScript_Lubuntu_WhenShouldDisableFalse_ReturnsNull`
 
-**ResolutionAdaptationTests** — `ResolutionAdaptationTests.cs` — 12 hàm / 17 case
+**ResolutionAdaptationTests** — `ResolutionAdaptationTests.cs` — 15 hàm / 20 case (cập nhật 2026-11-26)
 
 - `CalculateAutoFitWindowSize_MatchesRemoteAspectRatioWithoutExceedingBounds` (4)
 - `MapToZcuCoords_UniformvsFill_MapsAccurately`
@@ -274,6 +274,9 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `HasUndersizedLxqtWindows_EmptyOrNonLxqtDesktop_ReturnsFalse` (3)
 - `IsLxqtDesktopSession_DetectsLxqtAndNeverTriggersOnGnome`
 - `ShouldAttemptLxqtRefresh_EnforcesCooldownAndMaxAttempts`
+- `LxqtRefreshScript_StartsDesktopAndPanelInOwnSystemdScope_NotInsideAgentCgroup` 🆕 (G052)
+- `LxqtRefreshScript_ProbesSystemdRunFirst_AndFallsBackToNohup` 🆕 (G052)
+- `LxqtRefreshScript_IsLfOnly` 🆕 (G052)
 - `HeadlessResolutionAdapter_BuildEnvPreludeAndLxqtRefreshScript_ContainExpectedGuards`
 
 **X11DisplayResolverTests** — `X11DisplayResolverTests.cs` — 8 hàm / 19 case
@@ -325,6 +328,21 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `CreateRemoteDirectory_AndUploadIntoNestedFolder_WorksEndToEnd`
 - `CopyFilesOnTarget_AdvertisesClipboardFileList_AndDownloadsViaGetPath`
 
+**RemoteTextFileServiceTests** 🆕 2026-11-30 — `RemoteTextFileServiceTests.cs` — 12 hàm / 16 case — đọc/sửa file văn bản trên máy đích (giữ BOM + LF/CRLF, chặn file nhị phân, lệnh sudo)
+
+- `Utf8Lf_RoundTrip_IsByteIdentical`
+- `Utf8BomCrlf_IsKept_AndTextNormalizedForEditing`
+- `Encode_TextFromEditorWithMixedNewlines_UsesFileLineEnding`
+- `Utf16LeBom_RoundTrip`
+- `Utf16BeBom_RoundTrip`
+- `BinaryOrNonUtf8_IsRejected` (3)
+- `EmptyFile_UsesDefaultLineEnding`
+- `DetectLineEnding_PicksMajority` (3)
+- `BuildSudoCommand_PassesPathsAsQuotedArguments_NotInsideScript`
+- `SudoScripts_UseDollarArgs_AndSizeLimit`
+- `SudoReadOutput_ParsesMetaAndBase64_IgnoringLinesBefore`
+- `ParseMeta_Missing_Throws`
+
 **RemoteFileItemTests** — `RemoteFileItemTests.cs` — 5 hàm / 9 case
 
 - `RemoteFileItem_Directory_HasFolderIconAndBold`
@@ -334,6 +352,27 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `TargetPath_FallsBackWhenFullNameEmpty`
 
 ### C06-ProvisioningInstall — Cài đặt & quản lý ứng dụng từ xa
+
+**AgentUninstallTests** 🆕 2026-11-30 — `AgentUninstallTests.cs` — 5 hàm / 7 case — "Gỡ remote" (Linux x64 / ARM64 / Windows; giữ autologon, linger, .NET, cấu hình màn hình)
+
+- `LinuxUserCommand_StopsUserService_AndRemovesInstallerPaths`
+- `LinuxUserCommand_RejectsUnsafeUsername` (3)
+- `LinuxRootScript_RemovesFirewallRule_CpuService_AndArmSystemService_ButKeepsLingerAndDotnet`
+- `WindowsScript_RemovesServiceTaskFolderAndFirewall_ButKeepsAutoLogon`
+- `UninstallAgentAsync_SshUnreachable_Throws`
+
+**LxqtShellRestorerTests** 🆕 — `LxqtShellRestorerTests.cs` — 10 hàm / 16 case (2026-11-26) — *Vùng: Cài lại remote Lubuntu headless không làm đen màn hình (G052)*
+
+- `Probe_ReportsDesktopAndPanelMarkers`
+- `Probe_DetectsDesktopByProcessNameAndCmdline_NotPgrepF`
+- `Restore_ReturnsNull_WhenNothingWasRunningBeforeStop` (5)
+- `Restore_BothWereRunning_RelaunchesBoth_InOwnSystemdScope_WithX11Env`
+- `Restore_PanelOnly_DoesNotStartDesktop`
+- `Restore_DesktopOnly_DoesNotStartPanel`
+- `Restore_SkipsWhatIsStillRunning_NoDuplicates`
+- `Restore_AcceptsCrLfProbeOutput`
+- `Restore_RejectsUnsafeUsername` (3)
+- `ProbeAndRestore_AreSingleLineShellCommands`
 
 **WinAgentInstallerScriptResolveTests** 🆕 — `WinAgentInstallerScriptResolveTests.cs` — 4 hàm / 4 case (2026-11-25) — *Vùng: chọn `install-win-agent.ps1` khi Cài remote máy Windows*
 
@@ -432,7 +471,7 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `IncompleteBundledFolder_IsSkipped`
 - `BundledScripts_UseSudoHelper_NeverBareSudo` (2) — bộ đi kèm phải dùng `KIOSK_SUDO_PASS | sudo -S`
 
-**WindowsKioskDeployTests** — `WindowsKioskDeployTests.cs` — 10 hàm / 10 case
+**WindowsKioskDeployTests** — `WindowsKioskDeployTests.cs` — 30 hàm / 60 case (cập nhật 2026-12-03)
 
 - `KioskDeployOptions_WindowsProperties_HaveExpectedDefaults`
 - `GenerateWindowsDeployScript_MachineScope_AllEnabled_ContainsAllPolicies`
@@ -444,12 +483,48 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `GenerateWindowsDeployScript_SetsUtf8OutputBeforeFirstOutput`
 - `GenerateWindowsDeployScript_NewItemOnRegistryKey_IsGuardedByTestPath`
 - `GenerateWindowsDeployScript_SoftwareScope_EmptyAppExec_DeletesWatchdogAndAutostart`
+- `WindowsAgentScripts_KeepUtf8BomAndSyncWithCcuResources` (2)
+- `InstallWinAgentScript_RegistersLocalSystemWindowsService_AndCleansLegacyTask`
+- `RebootCommands_UseDelayedForcedWindowsShutdown_AndSafeLinuxNohup`
+- `ShouldPromptRebootAfterDeploy_MatchesRequiredOptions` (11)
+- `ShouldPromptRebootAfterDeploy_Lubuntu_OnlyPromptsForRebootRequiredChanges` (7)
+- `ParseMachineStateProbeOutput_Lubuntu_ParsesAllFlagsAndIgnoresNoise`
+- `ParseMachineStateProbeOutput_UbuntuGnome_ParsesAllGnomeFlags_AndPartialLeavesNull`
+- `ParseMachineStateProbeOutput_Windows_ParsesPolicies_AndEmptyReturnsAllNull`
+- `BuildProbeCommands_TargetCorrectGnomeKeysAndEncodedWindowsPowerShell`
+- `BuildSkipEnvVars_IncludesOnlyEnabledSkipFlags`
+- `ComputeMachineDiff_Lubuntu_HandlesNoChanges_PartialChanges_AndNullInitialState`
+- `ComputeMachineDiff_UbuntuGnomeAndWindows_HandleNoChanges_Partial_AndNullInitial`
+- `GetTouchTransformationMatrix_ReturnsStandardXorgMatrices` 🆕 (4)
+- `ParseTouchTransformationMatrix_HandlesFormattingAndRejectsCustomMatrices` 🆕 (5)
+- `BuildXorgMonitorConf_ValidatesOutputName_AndFormatsSection` 🆕
+- `BuildXorgTouchCalibrationConf_FormatsInputClassSection` 🆕 (4)
+- `ParseDisplayProbeOutput_ParsesOutputs_MonitorConf_AndTouchMatrix` 🆕
+- `TouchRotationComboMapping_SupportsAutoAndIndependentAngles` 🆕 (5)
+- `GetTouchRotationComboIndex_AndPreview_UseIndependentTouchAngleWhenDifferentFromDisplay` 🆕
+- `BuildRuntimeX11RotationCommand_UsesEffectiveTouchRotation_AndGuardsTouchpadAndReset` 🆕
 
 ### C08-DeviceMgmt — Quản lý máy đích
 
-**ComputerProfileStoreTests** — `ComputerProfileStoreTests.cs` — 4 hàm / 4 case
+**BulkComputerPlannerTests** 🆕 2026-11-30 — `BulkComputerPlannerTests.cs` — 10 hàm / 22 case — cửa sổ "Thêm nhiều máy" (sinh dải IP, đánh số tên nối tiếp)
+
+- `ExpandRange_StartToEnd_IsInclusive`
+- `ExpandRange_Count_WinsOverEndIp`
+- `ExpandRange_NoEndNoCount_IsSingleMachine`
+- `ExpandRange_CrossingSubnet_SkipsNetworkAndBroadcast`
+- `ExpandRange_FullSlash24_Is254Machines`
+- `ExpandRange_InvalidInput_ReturnsNullWithMessage` (13)
+- `NextNameNumber_ContinuesAfterHighestExisting_CaseInsensitive`
+- `NextNameNumber_NoMatchOrEmptyPrefix_StartsAtOne`
+- `NextNameNumber_PrefixWithTrailingSpace_IsKept`
+- `BuildName_EmptyPrefix_IsEmpty`
+
+**ComputerProfileStoreTests** — `ComputerProfileStoreTests.cs` — 7 hàm / 7 case
 
 - `Save_NewProfile_AssignsIdAndPersists`
+- `SaveMany_AddsNewAndMergesSameHostPort_PersistsAll` 🆕 2026-11-30
+- `DeleteMany_RemovesOnlyGivenIds_AndPersists` 🆕 2026-11-30 (xoá hàng loạt)
+- `MarkAgentRemoved_ClearsTokenAndPinnedFingerprint_KeepsSsh` 🆕 2026-11-30 (gỡ remote)
 - `Save_ExistingProfile_PreservesTlsCertFingerprint`
 - `UpdateTlsFingerprint_WhenEmpty_UpdatesAndPersists`
 - `Delete_RemovesProfileFromStore`
@@ -506,21 +581,41 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `SendMagicPacketAsync_InvalidMacFormat_ThrowsArgumentException` (5)
 - `SendMagicPacketAsync_ValidMacFormats_DoesNotThrow` (6)
 
-**ZcuAgentDiscoveryServiceTests** — `ZcuAgentDiscoveryServiceTests.cs` — 5 hàm / 5 case
+**ZcuAgentDiscoveryServiceTests** — `ZcuAgentDiscoveryServiceTests.cs` — 7 hàm / 11 case (2026-11-30: quét cả /24 `ScanAsync` → quét theo danh sách máy `ScanHostsAsync`, cả cổng SSH lẫn Remote)
 
 - `GetLocalSubnetBases_DoesNotThrow_AndReturnsValidFormat`
 - `DiscoveredZcuAgent_RecordEquality_WorksCorrectly`
 - `DiscoveredZcuAgent_WithoutFingerprint_DefaultsToNull`
-- `ScanAsync_WithCancelledToken_ThrowsOperationCanceledException`
+- `ScanHostsAsync_WithCancelledToken_ThrowsOperationCanceledException`
+- `IsSshBanner_DetectsSshVersionLine` (5) 🆕
+- `ScanHostsAsync_ReportsSshAndRemoteAgent_PerHost_IncludingUnreachable` 🆕
 - `ProbeTlsFingerprintAsync_OnTlsAgent_ReturnsSha256Hex_AndNullWhenUnreachable`
 
 ### C09-CcuUI — Logic giao diện CCU
 
-**MultiRemoteTests** — `MultiRemoteTests.cs` — 23 hàm / 75 case (cập nhật 2026-11-25)
+**BulkAddComputersWindowTests** 🆕 2026-12-02 — `BulkAddComputersWindowTests.cs` — 9 hàm / 9 case — quét xong bỏ máy không phản hồi, đánh số lại tên tự sinh; chọn máy để thêm (đã tick / tất cả); bộ lọc SSH được / Đã cài remote; đồng bộ bảng không nhảy dòng; nhãn trạng thái sau "Kiểm tra & lấy token" & xoá thông báo lỗi cũ (`ClearMessage`); ánh xạ lỗi SSH
+
+- `RemoveUnresponsive_DropsOnlyScannedRowsWithNeitherSshNorRemote`
+- `RemoveUnresponsive_RenumbersAutoNames_KeepsUserEditedNames`
+- `RemoveUnresponsive_AllResponding_KeepsRowsAndNames`
+- `PickRowsToAdd_Selected_OnlyTickedNewRows_All_EveryNewRow`
+- `MatchesFilter_SshOk_IsLoginSuccess_RemoteInstalled_IsTokenRead`
+- `SyncCollection_OnlyAddsAndRemovesDifferences_KeepingOrder`
+- `RowPills_ReflectCheckResult`
+- `DescribeSshError_MapsToShortLabels`
+- `ClearMessage_ClearsSaveValidationError_RestoringCheckPill` 🆕
+
+**MultiRemoteTests** — `MultiRemoteTests.cs` — 33 hàm / 96 case (cập nhật 2026-12-02: + `ValidateHostDuplicate_*` check trùng IP trên `ComputerEditWindow`)
 
 *Vùng: chọn máy & thanh bên*
 - `SelectMultiRemoteTargets_WhenNoneSelected_ReturnsEmpty_NeverFallsBackToAgentReachable`
 - `SelectMultiRemoteTargets_ReturnsOnlyTickedProfiles_RegardlessOfReachability`
+- `ComputeSelectionSummary_NullOrEmpty_ReturnsZeroAndNotAllSelected` 🆕
+- `ComputeSelectionSummary_CountsExactlyTickedRows` 🆕 — ảnh lỗi: tick 3 máy mà báo "Đã chọn 4"
+- `ComputeSelectionSummary_AllTicked_ReportsAllSelected` 🆕
+- `ComputeSelectionSummary_UntickAllAfterSelectAll_EndsAtZero_AndSelectAllCleared` 🆕 — ảnh lỗi: "Chọn tất cả" còn tick, 0 dòng tick, báo "Đã chọn 1"
+- `ComputeSelectionSummary_FollowsEveryTickAndUntick_NoLag` 🆕
+- `ComputeSelectionSummary_IgnoresTickedProfilesHiddenByFilter` 🆕
 - `MatchesSidebarFilter_FiltersByStatusAndCaseInsensitiveQuery` (8)
 
 *Vùng: kích thước lưới (Tự động / thủ công)* — Tự động mở rộng 1×1 → 1×2 → 2×2 → 2×3 → 3×3 → 3×4 → 4×4… (ưu tiên vuông, vuông thì thêm cột), quá 10 × 10 thì thêm hàng cuộn
@@ -545,17 +640,26 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 - `AutoGrid_CloseSession_GridShrinks_MachinesKeepRowAndColumn` 🆕
 - `AutoGrid_Shrink_MachineInRemovedColumn_MovesIntoFreeCell_NoMachineLost` 🆕
 
-*Vùng: khung hình remote*
+*Vùng: khung hình remote & focus*
 - `RemoteScreenViewModel_UniformDisplayMode_DoesNotConflictAndPreservesAspect`
 - `RemoteScreenViewModel_PropertyChangedUnsubscription_AndDispose_AreCleanAndIdempotent`
+- `ShouldAutoFocusRemoteControl_HandlesActivationLifecycleAndTextInputSafely` 🆕 (6)
 
-**RemoteScreenInteractionTests** — `RemoteScreenInteractionTests.cs` — 5 hàm / 13 case
+*Vùng: kiểm tra trùng IP (`ComputerEditWindow.ValidateHostDuplicate`)*
+- `ValidateHostDuplicate_EmptyOrWhitespaceHost_ReturnsNull` 🆕 (3)
+- `ValidateHostDuplicate_MatchesExistingHostIgnoringCaseAndWhitespace` 🆕 (4)
+- `ValidateHostDuplicate_AllowsOwnProfileId_BlocksDifferentId` 🆕
+
+**RemoteScreenInteractionTests** — `RemoteScreenInteractionTests.cs` — 8 hàm / 17 case (cập nhật 2026-11-26)
 
 - `DeleteRepeatInterval_StartsWithInitialDelay_AndAcceleratesMonotonically`
 - `ShouldHideLocalCursor_OnlyTrueWhenStreamingWinAgent` (6)
 - `ShouldCaptureSystemKeys_OnlyWhenStreamingActiveAndNotTypingInChat` (4)
+- `ShouldCaptureSystemKeys_RespectsControlActiveInMultiSession` 🆕 (2)
 - `SystemKeyHook_InterceptsWinPlusR_AndOtherWinCombos_ButPassesPlainKeys`
 - `SystemKeyHook_DisablingCapture_ClearsHeldWinState`
+- `SystemKeyHook_NotInstalled_DoesNotSwallowWinKeyInControl` 🆕
+- `IsForegroundWindowMatch_BlocksCaptureOnlyWhenHostDiffersFromForeground` 🆕
 
 **SessionRecorderTests** — `SessionRecorderTests.cs` — 5 hàm / 5 case
 
@@ -615,13 +719,16 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 
 ### C12-Lubuntu — Máy đích Lubuntu (LXQt) + đóng gói script
 
-**LubuntuTargetTests** 🆕 — `OsScriptTests.cs` — 5 hàm / 5 case
+**LubuntuTargetTests** 🆕 — `OsScriptTests.cs` — 8 hàm / 8 case
 
 - `KioskArgs_Lubuntu_MatchScriptParameterCount`
 - `KioskArgs_Lubuntu_PositionsMatchMeaning`
 - `LubuntuKioskScripts_UseSddmAndOpenbox_NotGnome`
 - `ManualSetupScript_Lubuntu_InstallsUserService_AndDisablesBlankingWithoutGnome`
 - `LubuntuKioskScripts_ConfigureWatchdogAutostartAndLockdown`
+- `LubuntuKioskScripts_ApplyPanelAndDesktopIconsImmediately_WithUserSessionAndSystemdScope`
+- `LubuntuKioskScripts_ReloadsOpenboxAndGlobalKeysDaemonSafely_Without15CharCommBug`
+- `LubuntuKioskScripts_SupportSkipEnvVars_AndVerifyLxqtPanelWithLfOnly` 🆕
 
 **ScriptPackagingTests** 🆕 — `OsScriptTests.cs` — 4 hàm / 16 case
 

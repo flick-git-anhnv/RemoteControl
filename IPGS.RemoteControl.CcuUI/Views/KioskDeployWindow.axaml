@@ -26,9 +26,9 @@
 
         <!-- Target host -->
         <Border Background="#EEF2FF" BorderBrush="#C7D2FE" BorderThickness="1" CornerRadius="8" Padding="14">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <controls:LucideIcon Data="{StaticResource ic.monitor}"/>
-            <StackPanel Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <controls:LucideIcon Data="{StaticResource ic.monitor}" VerticalAlignment="Center"/>
+            <StackPanel Spacing="2" VerticalAlignment="Center">
               <TextBlock x:Name="PART_TargetHostText" Text="Đang deploy cho: —" FontWeight="Bold" FontSize="13" Foreground="#3730A3"/>
               <TextBlock Text="Thông tin SSH lấy từ hồ sơ máy tính đã lưu — vào 'Sửa' để thay đổi." FontSize="11" Foreground="#4338CA"/>
             </StackPanel>
@@ -60,7 +60,7 @@
               <TextBlock Text="Reset màu màn hình (Night Light / Gamma)" FontWeight="Bold" FontSize="13" Foreground="#0369A1"/>
               <TextBlock x:Name="PART_ResetColorStatus" Text="Dùng khi màn hình máy đích bị ám màu (VD xanh/tím) sau khi đổi session X11↔Wayland." FontSize="11" Foreground="#0284C7" TextWrapping="Wrap"/>
             </StackPanel>
-            <kz:KzButton Grid.Column="1" x:Name="PART_BtnResetColor" Content="Reset màu" KzSize="Sm"/>
+            <kz:KzButton Grid.Column="1" x:Name="PART_BtnResetColor" Content="Reset màu" KzSize="Sm" VerticalAlignment="Center"/>
           </Grid>
         </Border>
 
@@ -90,44 +90,44 @@
                   <StackPanel Grid.Column="0" Spacing="10">
                     <TextBlock x:Name="PART_TxtGroup1Header" Text="① Ẩn giao diện GNOME (cần cài extension Just Perfection):" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <CheckBox x:Name="PART_ChkHideTopBar" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideTopBar" Text="Ẩn Top Bar (thanh trên cùng GNOME)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideTopBar" Text="Ẩn Top Bar (thanh trên cùng GNOME)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideActivities" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideActivities" Text="Ẩn nút Activities" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideActivities" Text="Ẩn nút Activities" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideWorkspace" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideWorkspace" Text="Ẩn Workspace Switcher" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideWorkspace" Text="Ẩn Workspace Switcher" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideDash" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideDash" Text="Ẩn Dash (icon ứng dụng trong Overview)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideDash" Text="Ẩn Dash (icon ứng dụng trong Overview)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideUbuntuDock" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideUbuntuDock" Text="Tắt Ubuntu Dock (thanh icon bên cạnh)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideUbuntuDock" Text="Tắt Ubuntu Dock (thanh icon bên cạnh)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideDesktopIcons" IsChecked="False">
-                      <TextBlock x:Name="PART_TxtHideDesktopIcons" Text="Tắt Desktop Icons (icon trên desktop)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideDesktopIcons" Text="Tắt Desktop Icons (icon trên desktop)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                   </StackPanel>
 
                   <StackPanel Grid.Column="1" Spacing="10">
                     <TextBlock x:Name="PART_TxtGroup2Header" Text="② Hành vi máy / màn hình:" FontSize="11" Foreground="#94A3B8" FontWeight="SemiBold"/>
                     <CheckBox x:Name="PART_ChkInstallUnclutter" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtInstallUnclutter" Text="Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtInstallUnclutter" Text="Cài + bật unclutter (tự ẩn con trỏ chuột khi không dùng)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHideKeyboard" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHideKeyboard" Text="Tắt bàn phím ảo GNOME (on-screen keyboard)" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHideKeyboard" Text="Tắt bàn phím ảo GNOME (on-screen keyboard)" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkHotCorner" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtHotCorner" Text="Tắt hot corner / notification banner / khóa màn hình" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtHotCorner" Text="Tắt hot corner / notification banner / khóa màn hình" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkBlockSleep" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtBlockSleep" Text="Chặn suspend/sleep khi cắm điện" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtBlockSleep" Text="Chặn suspend/sleep khi cắm điện" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkInitialSetup" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtInitialSetup" Text="Bỏ qua màn hình gnome-initial-setup" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtInitialSetup" Text="Bỏ qua màn hình gnome-initial-setup" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkAutologin" IsChecked="True">
-                      <TextBlock x:Name="PART_TxtAutologin" Text="Autologin GDM cho user SSH" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="PART_TxtAutologin" Text="Autologin GDM cho user SSH" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </CheckBox>
                     <CheckBox x:Name="PART_ChkLockWorkspace" IsChecked="True">
                       <StackPanel Spacing="1">
@@ -159,7 +159,7 @@
                 <Border BorderBrush="{DynamicResource kz.brush.border}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,12,0,0">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" x:Name="PART_StatusMsgMachine" Text="" Foreground="{DynamicResource kz.brush.orange.500}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
-                    <kz:KzButton Grid.Column="1" x:Name="PART_BtnDeployMachine" Content="Deploy Config máy tính" Classes="kz-primary"/>
+                    <kz:KzButton Grid.Column="1" x:Name="PART_BtnDeployMachine" Content="Deploy Config máy tính" Classes="kz-primary" VerticalAlignment="Center"/>
                   </Grid>
                 </Border>
               </StackPanel>
@@ -183,6 +183,7 @@
                     <kz:KzButton Grid.Column="1"
                                  x:Name="PART_BtnShowAllApps"
                                  Classes="icon"
+                                 VerticalAlignment="Center"
                                  ToolTip.Tip="Xem toàn bộ danh sách ứng dụng đã nạp"
                                  AutomationProperties.Name="Hiện tất cả app"
                                  Margin="4,0,0,0">
@@ -192,6 +193,7 @@
                                   x:Name="PART_BtnLoadApps"
                                   Content="Nạp DS"
                                   KzSize="Sm"
+                                  VerticalAlignment="Center"
                                   ToolTip.Tip="Kết nối SSH tới máy đích, quét danh sách ứng dụng có thể dùng làm kiosk app để chọn. Vẫn có thể nhập tay lệnh vào ô bên trái."/>
                   </Grid>
                   <!-- Trạng thái nạp danh sách (hiển thị khi đang load hoặc có lỗi) -->
@@ -221,7 +223,102 @@
                 <Border BorderBrush="{DynamicResource kz.brush.border}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,12,0,0">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" x:Name="PART_StatusMsgSoftware" Text="" Foreground="{DynamicResource kz.brush.orange.500}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
-                    <kz:KzButton Grid.Column="1" x:Name="PART_BtnDeploySoftware" Content="Deploy Config phần mềm" Classes="kz-primary"/>
+                    <kz:KzButton Grid.Column="1" x:Name="PART_BtnDeploySoftware" Content="Deploy Config phần mềm" Classes="kz-primary" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </TabItem>
+
+            <!-- TAB 3: Config màn hình (Linux X11) -->
+            <TabItem x:Name="PART_TabDisplay" Header="Config màn hình">
+              <StackPanel Spacing="12" Margin="16,14,16,10">
+
+                <Border Background="#F0F9FF" BorderBrush="#BAE6FD" BorderThickness="1" CornerRadius="8" Padding="12">
+                  <TextBlock Text="Xoay màn hình cố định từ màn hình đăng nhập (/etc/X11/xorg.conf.d/10-monitor.conf) và tự động xoay cảm ứng tương ứng (99-calibration.conf) cho Linux X11 (Ubuntu / Lubuntu)."
+                             FontSize="12" Foreground="#0369A1" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </Border>
+
+                <Border x:Name="PART_DisplayWindowsNotice" IsVisible="False" Background="#FEF3C7" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="12">
+                  <TextBlock Text="Config màn hình Xorg / xrandr chỉ hỗ trợ máy đích Linux X11 (Ubuntu / Lubuntu). Máy đích hiện tại là Windows — vui lòng chỉnh hướng màn hình trong Windows Settings."
+                             FontSize="12" Foreground="#92400E" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </Border>
+
+                <StackPanel x:Name="PART_DisplayLinuxPanel" Spacing="12">
+
+                  <!-- Cổng màn hình -->
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Cổng màn hình (Output):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}" VerticalAlignment="Center"/>
+                    <Grid ColumnDefinitions="*,12,*,12,Auto">
+                      <ComboBox Grid.Column="0" x:Name="PART_CmbDisplayOutput" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                ToolTip.Tip="Chọn cổng màn hình đã dò từ xrandr --query"/>
+                      <TextBox Grid.Column="2" x:Name="PART_TxtDisplayOutput" Text="HDMI-1" PlaceholderText="VD: HDMI-1, DP-1"
+                               Height="36" VerticalContentAlignment="Center" VerticalAlignment="Center"
+                               ToolTip.Tip="Tên cổng màn hình (có thể chọn ở ô bên trái hoặc nhập tay)"/>
+                      <kz:KzButton Grid.Column="4" x:Name="PART_BtnLoadDisplays" Content="Nạp màn hình" KzSize="Sm" Classes="kz-outline"
+                                   VerticalAlignment="Center"
+                                   ToolTip.Tip="Kết nối SSH chạy xrandr --query để nạp danh sách cổng màn hình và cấu hình xoay hiện tại (F5)"/>
+                    </Grid>
+                  </StackPanel>
+
+                  <!-- Hướng xoay màn hình + Hướng xoay cảm ứng -->
+                  <Grid ColumnDefinitions="*,16,*">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                      <TextBlock Text="Hướng xoay màn hình:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="PART_CmbDisplayRotation" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                ToolTip.Tip="Chọn góc xoay màn hình (0°, 90° phải, 270° trái, 180° ngược)">
+                        <ComboBoxItem Content="Ngang mặc định (normal — 0°)"/>
+                        <ComboBoxItem Content="Xoay dọc phải (right — 90°)"/>
+                        <ComboBoxItem Content="Xoay dọc trái (left — 270°)"/>
+                        <ComboBoxItem Content="Xoay ngược (inverted — 180°)"/>
+                      </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Spacing="4">
+                      <TextBlock Text="Hướng xoay cảm ứng (Touchscreen):" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="PART_CmbTouchRotation" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                ToolTip.Tip="Chọn góc xoay tọa độ cảm ứng độc lập (chỉnh riêng khi cảm ứng bị lệch/ngược chiều sau khi xoay màn hình)">
+                        <ComboBoxItem Content="Tự động theo hướng màn hình"/>
+                        <ComboBoxItem Content="0° (Ngang chuẩn)"/>
+                        <ComboBoxItem Content="90° (Xoay phải)"/>
+                        <ComboBoxItem Content="180° (Lật ngược)"/>
+                        <ComboBoxItem Content="270° (Xoay trái)"/>
+                      </ComboBox>
+                    </StackPanel>
+                  </Grid>
+
+                  <TextBlock x:Name="PART_LoadDisplaysStatus" Text="" FontSize="11" Foreground="{DynamicResource kz.brush.text.muted}" TextWrapping="Wrap"/>
+
+                  <!-- Checkboxes -->
+                  <StackPanel Spacing="8">
+                    <CheckBox x:Name="PART_ChkPersistXorgMonitor" IsChecked="True">
+                      <TextBlock Text="Lưu cố định Xorg (/etc/X11/xorg.conf.d/10-monitor.conf — áp dụng từ màn đăng nhập)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </CheckBox>
+                    <CheckBox x:Name="PART_ChkRotateTouchscreen" IsChecked="True">
+                      <TextBlock Text="Xoay tọa độ cảm ứng (/etc/X11/xorg.conf.d/99-calibration.conf — tự động hoặc theo góc chọn ở trên)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </CheckBox>
+                    <CheckBox x:Name="PART_ChkApplyXrandrNow" IsChecked="True">
+                      <TextBlock Text="Áp dụng xoay nóng ngay trên X11 (xrandr + xinput)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </CheckBox>
+                  </StackPanel>
+
+                  <!-- Live Preview -->
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Xem trước cấu hình Xorg sẽ ghi:" FontSize="12" Foreground="{DynamicResource kz.brush.text.muted}"/>
+                    <Border Background="#F8FAFC" BorderBrush="{DynamicResource kz.brush.divider}" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <TextBlock x:Name="PART_TxtDisplayPreview" FontFamily="{DynamicResource app.font.mono}" FontSize="12" Foreground="#334155" TextWrapping="Wrap"/>
+                    </Border>
+                  </StackPanel>
+
+                </StackPanel>
+
+                <!-- Footer Tab 3 -->
+                <Border BorderBrush="{DynamicResource kz.brush.border}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,12,0,0">
+                  <Grid ColumnDefinitions="*,Auto,8,Auto">
+                    <TextBlock Grid.Column="0" x:Name="PART_StatusMsgDisplay" Text="" Foreground="{DynamicResource kz.brush.orange.500}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
+                    <kz:KzButton Grid.Column="1" x:Name="PART_BtnResetDisplay" Content="Khôi phục mặc định" Classes="kz-outline" VerticalAlignment="Center"
+                                 ToolTip.Tip="Xóa 10-monitor.conf &amp; 99-calibration.conf và trả màn hình/cảm ứng về normal (0°)"/>
+                    <kz:KzButton Grid.Column="3" x:Name="PART_BtnDeployDisplay" Content="Áp dụng Config màn hình" Classes="kz-primary" VerticalAlignment="Center"
+                                 ToolTip.Tip="Ghi file cấu hình Xorg và/hoặc xoay nóng màn hình ngay"/>
                   </Grid>
                 </Border>
               </StackPanel>

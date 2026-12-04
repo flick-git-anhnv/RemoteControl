@@ -359,6 +359,34 @@ namespace IPGS.RemoteControl.CcuUI.Views
             });
         }
 
+        private async void OnUninstallAgentClick(object? sender, RoutedEventArgs e)
+        {
+            if (!await ConfirmDialog.ShowAsync(this, "Gỡ Remote Agent",
+                    $"Gỡ Remote Agent trên {_targets.Count} máy đích?\n\n" +
+                    ZcuRemoteInstallerService.UninstallScopeDescription + "\n\n" +
+                    "Các máy vẫn giữ trong danh sách (IP, SSH) nhưng bị xoá token — muốn dùng lại thì bấm \"Cài remote\".",
+                    $"Gỡ trên {_targets.Count} máy"))
+            {
+                return;
+            }
+
+            await ExecuteBulkActionAsync(async (taskInfo) =>
+            {
+                var profile = taskInfo.Profile;
+                ValidateSshProfile(profile);
+                var result = await new ZcuRemoteInstallerService().UninstallAgentAsync(new SshInstallerOptions
+                {
+                    Host = profile.Host,
+                    SshPort = profile.SshPort > 0 ? profile.SshPort : 22,
+                    Username = profile.SshUsername ?? "",
+                    Password = profile.SshPassword ?? "",
+                    AgentPort = profile.Port > 0 ? profile.Port : 17600
+                });
+                ComputerProfileStore.Instance.MarkAgentRemoved(profile.Id);
+                return result.Log;
+            });
+        }
+
         private void OnMountFolderClick(object? sender, RoutedEventArgs e)
         {
             new MountFolderWindow(_targets).Show();
@@ -385,7 +413,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
         private async Task ExecuteBulkActionAsync(Func<BulkTaskResult, Task<string>> action)
         {
-            var actionButtons = new[] { "PART_BtnRunCommand", "PART_BtnUploadFile", "PART_BtnInstallApp", "PART_BtnInstallAgent", "PART_BtnRestartAgent" }
+            var actionButtons = new[] { "PART_BtnRunCommand", "PART_BtnUploadFile", "PART_BtnInstallApp", "PART_BtnInstallAgent", "PART_BtnRestartAgent", "PART_BtnUninstallAgent" }
                 .Select(n => this.FindControl<Button>(n)).Where(b => b != null).ToList();
             var panelProgress = this.FindControl<StackPanel>("PART_ProgressPanel");
             var pb = this.FindControl<ProgressBar>("PART_ProgressBar");

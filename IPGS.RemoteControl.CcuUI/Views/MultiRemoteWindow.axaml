@@ -14,13 +14,17 @@
 
   <Window.Styles>
     <!-- Override KzButton default .kz-btn-primary so inactive vs active mode buttons are distinct on dark navy.900 toolbar -->
-    <Style Selector="Border#PART_TopToolbar kz|KzButton">
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary">
       <Setter Property="Background" Value="#262052" />
       <Setter Property="Foreground" Value="#E2E8F0" />
       <Setter Property="BorderBrush" Value="#3F3585" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Focusable" Value="False" />
     </Style>
-    <Style Selector="Border#PART_TopToolbar kz|KzButton:pointerover /template/ Border#PART_Border">
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary:pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="#342C6E" />
       <Setter Property="BorderBrush" Value="#5B4DC7" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
@@ -30,17 +34,23 @@
       <Setter Property="Foreground" Value="White" />
       <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.cta}" />
     </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
     <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="{DynamicResource kz.brush.cta.hover}" />
       <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.cta.hover}" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
     </Style>
-    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll">
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary">
       <Setter Property="Background" Value="#2B1A2C" />
       <Setter Property="Foreground" Value="#FCA5A5" />
       <Setter Property="BorderBrush" Value="#6B2B3F" />
     </Style>
-    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll:pointerover /template/ Border#PART_Border">
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="#FEE2E2" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary:pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="#4C1D2E" />
       <Setter Property="BorderBrush" Value="#EF4444" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
@@ -55,13 +65,17 @@
     </Style>
 
     <!-- Sidebar filter pills -->
-    <Style Selector="Border#PART_MachineSidebar kz|KzButton">
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary">
       <Setter Property="Background" Value="#111328" />
-      <Setter Property="Foreground" Value="#94A3B8" />
+      <Setter Property="Foreground" Value="#CBD5E1" />
       <Setter Property="BorderBrush" Value="#2D265C" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Focusable" Value="False" />
     </Style>
-    <Style Selector="Border#PART_MachineSidebar kz|KzButton:pointerover /template/ Border#PART_Border">
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary:pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="#231E4D" />
       <Setter Property="BorderBrush" Value="#4A3F8C" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
@@ -71,13 +85,16 @@
       <Setter Property="Foreground" Value="White" />
       <Setter Property="BorderBrush" Value="#5B4DC7" />
     </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
     <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="#3B317D" />
       <Setter Property="BorderBrush" Value="#7062DB" />
       <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
     </Style>
 
-    <!-- Dark TabItem theme (AppTheme.axaml sets Light-theme navy text on TabItem:selected) -->
+    <!-- Dark TabItem theme (AppTheme.axaml & FluentTheme set Light-theme dark text on TabItem:pointerover / :selected) -->
     <Style Selector="TabControl#PART_TabControl TabItem">
       <Setter Property="Background" Value="#1E1A3D" />
       <Setter Property="Foreground" Value="#CBD5E1" />
@@ -88,13 +105,25 @@
       <Setter Property="CornerRadius" Value="6,6,0,0" />
       <Setter Property="Margin" Value="0,0,4,0" />
     </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="#CBD5E1" />
+    </Style>
     <Style Selector="TabControl#PART_TabControl TabItem:pointerover">
       <Setter Property="Background" Value="#2A2454" />
       <Setter Property="Foreground" Value="White" />
     </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
     <Style Selector="TabControl#PART_TabControl TabItem:selected">
       <Setter Property="Background" Value="#31286B" />
       <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
     </Style>
 
     <!-- Cell header & Tab close icon buttons (R14 center alignment + dark hover) -->
@@ -310,6 +339,7 @@
                     FontSize="11"
                     CornerRadius="10"
                     Cursor="Hand"
+                    Focusable="False"
                     HorizontalContentAlignment="Center"
                     VerticalContentAlignment="Center"
                     VerticalAlignment="Center"
