@@ -2,7 +2,7 @@
 task: ecosystem-full-audit-roadmap-v4
 created: 2026-12-04
 updated: 2026-12-04
-status: active
+status: done
 workflow: WF-REVIEW-CRIT + WF-ARCH + WF-UI + WF-SPRINT
 priority: P1
 ---
@@ -55,14 +55,14 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 ### Phase 4: Thẩm định Chất lượng Tài liệu Độc lập (5 Trục KZTEK) & Xuất bản DOCX/PDF
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 4.1 | Thẩm định độc lập 5 trục chuẩn KZTEK (Rule R1, R15: độ chi tiết thực chứng từ code, 100% sơ đồ `.png` trực quan không ASCII/code block thô, khử sạch LaTeX sang Unicode, bảng biểu chuẩn) và xuất bản trọn bộ `.docx` + `.pdf` qua `scripts/md_to_docx_kztek.py` | documentation-reviewer | ⬜ | `steps/STEP-4.1-doc-quality-gate-and-publish.md` | - |
+| 4.1 | Thẩm định độc lập 5 trục chuẩn KZTEK (Rule R1, R15: độ chi tiết thực chứng từ code, 100% sơ đồ `.png` trực quan không ASCII/code block thô, khử sạch LaTeX sang Unicode, bảng biểu chuẩn) và xuất bản trọn bộ `.docx` + `.pdf` qua `scripts/md_to_docx_kztek.py` | documentation-reviewer | ✅ | `steps/STEP-4.1-doc-quality-gate-and-publish.md` | 2026-12-04 08:47 |
 
 ## Artifacts dự kiến (tổng)
-- [ ] `docs/plans/PLAN-ecosystem-full-audit-roadmap-v4-2026-12-04/PLAN-MASTER.md` (+ `.docx` / `.pdf`) và bộ 9 tệp `steps/STEP-*.md`
+- [x] `docs/plans/PLAN-ecosystem-full-audit-roadmap-v4-2026-12-04/PLAN-MASTER.md` (+ `.docx` / `.pdf`) và bộ 9 tệp `steps/STEP-*.md`
 - [x] `docs/architecture/01_Full_System_Audit_Report_v3.8.md` (+ `.docx` / `.pdf`) — Báo cáo Kiểm toán Toàn diện Hiện trạng & Phân tích Ưu/Nhược điểm từng loại ứng dụng (Code, Giao thức, Hiệu năng, STRIDE Security, UI/UX thực nghiệm, Benchmark sản phẩm)
 - [x] `docs/architecture/02_Architecture_And_UIUX_Blueprint_v4.0.md` (+ `.docx` / `.pdf`) — Đặc tả Kiến trúc Kỹ thuật Thế hệ mới v4.0 & Thiết kế Đại tu UI/UX chuẩn `KztekComponentAvalonia` cho cả 6 nhóm ứng dụng (kèm trọn bộ sơ đồ kiến trúc/luồng dữ liệu/wireframe `.png`)
 - [x] `docs/architecture/03_Master_Execution_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Kế hoạch Thực thi Tổng thể & Lộ trình Phát triển Chi tiết theo từng loại ứng dụng (Epics, Tasks, Sprints, Effort, Risk Matrix, Quality Gates & CTO Sign-off)
-- [ ] `docs/architecture/04_DOC_REVIEW_Audit_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Biên bản Thẩm định Độc lập 5 Trục Chất lượng Tài liệu KZTEK (Document Quality Gate)
+- [x] `docs/architecture/04_DOC_REVIEW_Audit_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Biên bản Thẩm định Độc lập 5 Trục Chất lượng Tài liệu KZTEK (Document Quality Gate)
 
 ## Blockers
 Không có
@@ -90,6 +90,7 @@ Không có
 | 2026-12-04 | Hoàn thành Bước 3.1: biên soạn Chương 1–7 của `03_Master_Execution_Roadmap_v4.0.md` (`145.7 KB`, 4 Waves / 12 Sprints, 120 WBS Tasks = 360 Man-days tách riêng từng ứng dụng từ Kiến trúc/Bảo mật → Tính năng → UI → UX + lộ trình ≥ 340 tests) và 2 biểu đồ lộ trình `.png` | project-manager |
 | 2026-12-04 | Hoàn thành Bước 3.2: thẩm định nguồn lực `3.0–3.5 FTE` (`360 MD`), chiến lược di chuyển `Zero-Regression` (`Dual-Protocol KZV2 ↔ v3.8` + `4-Stage Canary 60s`), hạ tầng 4 cụm Lab `HIL`, danh mục rủi ro `RISK-01..12` & 5 Cổng chất lượng `G1..G5` (17 tài liệu SDLC) — ghi nối Chương 8 vào `03_Master_Execution_Roadmap_v4.0.md` (`201.4 KB`, `725` dòng) kèm sơ đồ `fig_plan_03` | engineering-manager |
 | 2026-12-04 | Hoàn thành Bước 3.3 (kết thúc Phase 3): chốt Phụ lục A `ADR-01..08` vào `02_Architecture_And_UIUX_Blueprint_v4.0.md` (`132.1 KB`, `591` dòng) và ghi nối Chương 9 (Đồng bộ hệ sinh thái KZTEK, phân tích `3-Year TCO/ROI ≥ 250%`, 4 gói bản quyền, `10 CTO Mandates` & `CTO Executive Sign-off: APPROVED FOR EXECUTION`) vào `03_Master_Execution_Roadmap_v4.0.md` (`223.6 KB`, `813` dòng) kèm sơ đồ `fig_plan_04` | cto |
+| 2026-12-04 | Hoàn thành Bước 4.1 (kết thúc Phase 4 — đóng kế hoạch `status: done`): thẩm định độc lập 5 trục chuẩn KZTEK (`FIX-01..04` chuẩn hóa bảng DOCX, khử sạch `<br>` và cân chỉnh `120 WBS Tasks = đúng 360.0 MD / 720 SP`), cấp chứng nhận `04_DOC_REVIEW_Audit_Roadmap_v4.0.md` (`APPROVED — ZERO DEFECTS`) kèm `fig_review_01` và xuất bản trọn bộ `14/14` cặp `.docx` + `.pdf` (`174` trang A4 kiến trúc + `42` trang kế hoạch) | documentation-reviewer |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped

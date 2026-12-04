@@ -55,7 +55,7 @@ Thiết kế đặc tả kiến trúc UI/UX thế hệ mới v4.0 chi tiết cho
   - `docs/architecture/assets/fig_ui_04_keygen_studio_and_web_portal.png` — Wireframe `KeyGen License Studio GUI` 4 phân khu, `CMS Slide-Over Web Viewer` & `NOC Smart Wallboard`.
 
 ## Quyết định quan trọng
-- **Chuẩn hóa sắc thái Destructive / Danger không vi phạm quy tắc thương hiệu KZTEK:** Tuyệt đối không sử dụng màu đỏ tươi (`#EF4444`/`#DC2626` thuộc nhận diện FUTECH); chuẩn hóa token `kz.brush.status.danger` bằng sắc **Deep Terracotta `#B43E18` (Light) / `#EB6B40` (Dark)** đi đôi với `KzDestructiveConfirmDialog` (tự động bắt gõ từ khóa xác nhận khi tác động ≥ 5 thiết bị).
+- **Chuẩn hóa sắc thái Destructive / Danger không vi phạm quy tắc thương hiệu KZTEK:** Tuyệt đối không sử dụng màu đỏ tươi (các mã sắc đỏ tươi thuộc nhận diện FUTECH); chuẩn hóa token `kz.brush.status.danger` bằng sắc **Deep Terracotta `#B43E18` (Light) / `#EB6B40` (Dark)** đi đôi với `KzDestructiveConfirmDialog` (tự động bắt gõ từ khóa xác nhận khi tác động ≥ 5 thiết bị).
 - **Cơ chế `Host-Key Capture Toggle` (`Right-Ctrl` / `Ctrl+Alt+Break`) và Tiền tố Phiên `Ctrl+Alt+Shift+*`:** Phân tách dứt khoát ngữ cảnh bàn phím khi đang đặt tiêu điểm trong `RemoteViewportControl` để vừa truyền trọn vẹn tổ hợp phím nghiệp vụ sang máy đích, vừa giữ toàn quyền điều khiển thanh OSD/Toàn màn hình/Màn che riêng tư tại máy trạm CCU.
 - **Thiết kế An toàn Sinh tử `Fail-Open 15s` & Xác nhận 2 Chiều cho `True Privacy Curtain`:** Nút che màn hình trên `CcuUI` chỉ chuyển sang trạng thái Đã che sau khi nhận gói `PrivacyCurtainAck` từ Agent máy đích; nếu đứt kết nối/mất nhịp tim 3s quá 15 giây, Agent tự động gỡ bỏ lớp phủ và mở lại cảm ứng để Kiosk không bao giờ bị treo biển bảo trì ngoài công trường.
 
