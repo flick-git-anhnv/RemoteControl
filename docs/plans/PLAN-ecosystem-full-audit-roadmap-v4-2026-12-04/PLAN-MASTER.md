@@ -48,7 +48,7 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 ### Phase 3: Lập Master Plan Thực thi Chi tiết, Phân bổ Nguồn lực & Phê duyệt Cấp cao
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 3.1 | Lập Master Execution Plan & Roadmap chi tiết cho TỪNG loại ứng dụng (chia Phase/Sprint, danh sách Epics/Tasks từ Tính năng → UI → UX → Kiến trúc, Effort, Dependencies, Ma trận Ưu tiên Quick-Wins vs Strategic, Definition of Done) | project-manager | ⬜ | `steps/STEP-3.1-master-execution-roadmap-per-app.md` | - |
+| 3.1 | Lập Master Execution Plan & Roadmap chi tiết cho TỪNG loại ứng dụng (chia Phase/Sprint, danh sách Epics/Tasks từ Tính năng → UI → UX → Kiến trúc, Effort, Dependencies, Ma trận Ưu tiên Quick-Wins vs Strategic, Definition of Done) | project-manager | ✅ | `steps/STEP-3.1-master-execution-roadmap-per-app.md` | 2026-12-04 07:31 |
 | 3.2 | Thẩm định kế hoạch nguồn lực, quản trị rủi ro kỹ thuật, chiến lược di chuyển Zero-Regression & thiết lập Quality Gates | engineering-manager | ⬜ | `steps/STEP-3.2-resource-risk-quality-gates-review.md` | - |
 | 3.3 | Review chiến lược công nghệ và phê duyệt kiến trúc & lộ trình phát triển sản phẩm thương mại v4.0 (Executive Sign-off) | cto | ⬜ | `steps/STEP-3.3-cto-strategic-architecture-signoff.md` | - |
 
@@ -87,6 +87,7 @@ Không có
 | 2026-12-04 | Hoàn thành Phase 1 song song (`1.1 ∥ 1.2 ∥ 1.3`): kiểm toán mã nguồn/STRIDE, thực nghiệm UI/UX và đối sánh sản phẩm | senior-developer, ux-ui-reflection, product-manager |
 | 2026-12-04 | Hoàn thành Bước 2.1: đặc tả kiến trúc UI/UX v4.0 cho cả 6 nhóm ứng dụng (`Unified Workspace Shell` 34 `UserControl`, `KztekComponentAvalonia v2.0`, Rule R14, `Target-side UX`, `LicenseStudio`, `Web` & `NOC Wallboard` + 4 ảnh wireframe `.png`) | ui-ux-designer |
 | 2026-12-04 | Hoàn thành Bước 2.2 (kết thúc Phase 2): xuất bản trọn vẹn `01_Full_System_Audit_Report_v3.8.md` (`105.3 KB`) và `02_Architecture_And_UIUX_Blueprint_v4.0.md` (`103.1 KB`) nhúng đủ 10 sơ đồ `.png` chuẩn Rule R15 | tech-lead |
+| 2026-12-04 | Hoàn thành Bước 3.1: biên soạn Chương 1–7 của `03_Master_Execution_Roadmap_v4.0.md` (`145.7 KB`, 4 Waves / 12 Sprints, 120 WBS Tasks = 360 Man-days tách riêng từng ứng dụng từ Kiến trúc/Bảo mật → Tính năng → UI → UX + lộ trình ≥ 340 tests) và 2 biểu đồ lộ trình `.png` | project-manager |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
