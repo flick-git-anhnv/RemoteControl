@@ -50,7 +50,7 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 |---|------|-------|--------|-----------|-----------------|
 | 3.1 | Lập Master Execution Plan & Roadmap chi tiết cho TỪNG loại ứng dụng (chia Phase/Sprint, danh sách Epics/Tasks từ Tính năng → UI → UX → Kiến trúc, Effort, Dependencies, Ma trận Ưu tiên Quick-Wins vs Strategic, Definition of Done) | project-manager | ✅ | `steps/STEP-3.1-master-execution-roadmap-per-app.md` | 2026-12-04 07:31 |
 | 3.2 | Thẩm định kế hoạch nguồn lực, quản trị rủi ro kỹ thuật, chiến lược di chuyển Zero-Regression & thiết lập Quality Gates | engineering-manager | ✅ | `steps/STEP-3.2-resource-risk-quality-gates-review.md` | 2026-12-04 08:15 |
-| 3.3 | Review chiến lược công nghệ và phê duyệt kiến trúc & lộ trình phát triển sản phẩm thương mại v4.0 (Executive Sign-off) | cto | ⬜ | `steps/STEP-3.3-cto-strategic-architecture-signoff.md` | - |
+| 3.3 | Review chiến lược công nghệ và phê duyệt kiến trúc & lộ trình phát triển sản phẩm thương mại v4.0 (Executive Sign-off) | cto | ✅ | `steps/STEP-3.3-cto-strategic-architecture-signoff.md` | 2026-12-04 08:28 |
 
 ### Phase 4: Thẩm định Chất lượng Tài liệu Độc lập (5 Trục KZTEK) & Xuất bản DOCX/PDF
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
@@ -61,7 +61,7 @@ Thực hiện kiểm toán, đánh giá thực chứng toàn diện hiện trạ
 - [ ] `docs/plans/PLAN-ecosystem-full-audit-roadmap-v4-2026-12-04/PLAN-MASTER.md` (+ `.docx` / `.pdf`) và bộ 9 tệp `steps/STEP-*.md`
 - [x] `docs/architecture/01_Full_System_Audit_Report_v3.8.md` (+ `.docx` / `.pdf`) — Báo cáo Kiểm toán Toàn diện Hiện trạng & Phân tích Ưu/Nhược điểm từng loại ứng dụng (Code, Giao thức, Hiệu năng, STRIDE Security, UI/UX thực nghiệm, Benchmark sản phẩm)
 - [x] `docs/architecture/02_Architecture_And_UIUX_Blueprint_v4.0.md` (+ `.docx` / `.pdf`) — Đặc tả Kiến trúc Kỹ thuật Thế hệ mới v4.0 & Thiết kế Đại tu UI/UX chuẩn `KztekComponentAvalonia` cho cả 6 nhóm ứng dụng (kèm trọn bộ sơ đồ kiến trúc/luồng dữ liệu/wireframe `.png`)
-- [ ] `docs/architecture/03_Master_Execution_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Kế hoạch Thực thi Tổng thể & Lộ trình Phát triển Chi tiết theo từng loại ứng dụng (Epics, Tasks, Sprints, Effort, Risk Matrix, Quality Gates & CTO Sign-off)
+- [x] `docs/architecture/03_Master_Execution_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Kế hoạch Thực thi Tổng thể & Lộ trình Phát triển Chi tiết theo từng loại ứng dụng (Epics, Tasks, Sprints, Effort, Risk Matrix, Quality Gates & CTO Sign-off)
 - [ ] `docs/architecture/04_DOC_REVIEW_Audit_Roadmap_v4.0.md` (+ `.docx` / `.pdf`) — Biên bản Thẩm định Độc lập 5 Trục Chất lượng Tài liệu KZTEK (Document Quality Gate)
 
 ## Blockers
@@ -89,6 +89,7 @@ Không có
 | 2026-12-04 | Hoàn thành Bước 2.2 (kết thúc Phase 2): xuất bản trọn vẹn `01_Full_System_Audit_Report_v3.8.md` (`105.3 KB`) và `02_Architecture_And_UIUX_Blueprint_v4.0.md` (`103.1 KB`) nhúng đủ 10 sơ đồ `.png` chuẩn Rule R15 | tech-lead |
 | 2026-12-04 | Hoàn thành Bước 3.1: biên soạn Chương 1–7 của `03_Master_Execution_Roadmap_v4.0.md` (`145.7 KB`, 4 Waves / 12 Sprints, 120 WBS Tasks = 360 Man-days tách riêng từng ứng dụng từ Kiến trúc/Bảo mật → Tính năng → UI → UX + lộ trình ≥ 340 tests) và 2 biểu đồ lộ trình `.png` | project-manager |
 | 2026-12-04 | Hoàn thành Bước 3.2: thẩm định nguồn lực `3.0–3.5 FTE` (`360 MD`), chiến lược di chuyển `Zero-Regression` (`Dual-Protocol KZV2 ↔ v3.8` + `4-Stage Canary 60s`), hạ tầng 4 cụm Lab `HIL`, danh mục rủi ro `RISK-01..12` & 5 Cổng chất lượng `G1..G5` (17 tài liệu SDLC) — ghi nối Chương 8 vào `03_Master_Execution_Roadmap_v4.0.md` (`201.4 KB`, `725` dòng) kèm sơ đồ `fig_plan_03` | engineering-manager |
+| 2026-12-04 | Hoàn thành Bước 3.3 (kết thúc Phase 3): chốt Phụ lục A `ADR-01..08` vào `02_Architecture_And_UIUX_Blueprint_v4.0.md` (`132.1 KB`, `591` dòng) và ghi nối Chương 9 (Đồng bộ hệ sinh thái KZTEK, phân tích `3-Year TCO/ROI ≥ 250%`, 4 gói bản quyền, `10 CTO Mandates` & `CTO Executive Sign-off: APPROVED FOR EXECUTION`) vào `03_Master_Execution_Roadmap_v4.0.md` (`223.6 KB`, `813` dòng) kèm sơ đồ `fig_plan_04` | cto |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
