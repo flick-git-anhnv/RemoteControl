@@ -159,7 +159,7 @@ public sealed class RemoteMountService
             || !AllowedMountRoots.Any(r => exportPath.StartsWith(r, StringComparison.Ordinal)))
             throw new ArgumentException($"Thư mục export '{exportPath}' không hợp lệ (phải nằm dưới /srv, /mnt, /media, /home, /opt hoặc /data).");
         if (string.IsNullOrWhiteSpace(allowedClients)) allowedClients = DefaultNfsClients;
-        if (!CidrListRegex.IsMatch(allowedClients)) throw new ArgumentException("Danh sách IP/dải mạng máy khách không hợp lệ.");
+        if (!CidrListRegex.IsMatch(allowedClients)) throw new ArgumentException("Danh sách IP/dải mạng máy đích không hợp lệ.");
         string uidUser = ShellQuote.ValidateUsername(ssh.Username, nameof(ssh.Username));
 
         // all_squash → mọi user máy khách ghi bằng quyền của user SSH trên máy chủ, tránh lệch UID.
@@ -205,12 +205,12 @@ public sealed class RemoteMountService
     private static string RunScript(SshInstallerOptions o, string script, string? offlinePkg, Action<string>? log)
     {
         ShellQuote.ValidateUsername(o.Username, nameof(o.Username));
-        using var ssh = new SshClient(o.Host, o.SshPort, o.Username, o.Password);
+        using var ssh = SshClientFactory.CreateSsh(o.Host, o.SshPort, o.Username, o.Password);
         ssh.Connect();
         string id = Guid.NewGuid().ToString("N")[..8];
         string remoteScript = $"/tmp/ipgs-mount-{id}.sh";
 
-        using (var sftp = new SftpClient(o.Host, o.SshPort, o.Username, o.Password))
+        using (var sftp = SshClientFactory.CreateSftp(o.Host, o.SshPort, o.Username, o.Password))
         {
             sftp.Connect();
             using (var ms = new MemoryStream(new UTF8Encoding(false).GetBytes(script.Replace("\r\n", "\n"))))

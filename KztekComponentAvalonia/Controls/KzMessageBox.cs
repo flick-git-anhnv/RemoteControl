@@ -28,7 +28,9 @@ public static class KzMessageBox
         string title,
         string message,
         KzMessageBoxButtons buttons = KzMessageBoxButtons.Ok,
-        KzMessageBoxKind kind = KzMessageBoxKind.Info)
+        KzMessageBoxKind kind = KzMessageBoxKind.Info,
+        string? yesText = null,
+        string? noText = null)
     {
         var result = KzMessageBoxResult.None;
 
@@ -134,13 +136,13 @@ public static class KzMessageBox
                 AddButton("OK", KzMessageBoxResult.Ok, primary: true);
                 break;
             case KzMessageBoxButtons.YesNo:
-                AddButton("Không", KzMessageBoxResult.No, primary: false);
-                AddButton("Có", KzMessageBoxResult.Yes, primary: true);
+                AddButton(noText ?? "Không", KzMessageBoxResult.No, primary: false);
+                AddButton(yesText ?? "Có", KzMessageBoxResult.Yes, primary: true);
                 break;
             case KzMessageBoxButtons.YesNoCancel:
                 AddButton("Hủy", KzMessageBoxResult.Cancel, primary: false);
-                AddButton("Không", KzMessageBoxResult.No, primary: false);
-                AddButton("Có", KzMessageBoxResult.Yes, primary: true);
+                AddButton(noText ?? "Không", KzMessageBoxResult.No, primary: false);
+                AddButton(yesText ?? "Có", KzMessageBoxResult.Yes, primary: true);
                 break;
             default:
                 AddButton("OK", KzMessageBoxResult.Ok, primary: true);

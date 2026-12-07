@@ -85,7 +85,7 @@ public partial class CronJobWindow : Window
         {
             await Task.Run(() =>
             {
-                using var ssh = new SshClient(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
+                using var ssh = SshClientFactory.CreateSsh(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
                     !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek", _profile.SshPassword ?? "");
                 ssh.Connect();
                 
@@ -153,7 +153,7 @@ public partial class CronJobWindow : Window
         {
             await Task.Run(() =>
             {
-                using var ssh = new SshClient(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
+                using var ssh = SshClientFactory.CreateSsh(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
                     !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek", _profile.SshPassword ?? "");
                 ssh.Connect();
                 
@@ -190,7 +190,7 @@ public partial class CronJobWindow : Window
         {
             await Task.Run(() =>
             {
-                using var ssh = new SshClient(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
+                using var ssh = SshClientFactory.CreateSsh(_profile.Host, _profile.SshPort > 0 ? _profile.SshPort : 22, 
                     !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek", _profile.SshPassword ?? "");
                 ssh.Connect();
                 

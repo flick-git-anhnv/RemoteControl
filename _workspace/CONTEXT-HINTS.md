@@ -1,19 +1,14 @@
-# CONTEXT HINTS — remote-control-review-improve
-Task: Review toàn diện codebase & đề xuất cải tiến IPGS Remote Control (P1)
-
-## Module liên quan chính:
-- `ZcuAgent/Net/ClientSession.cs`: Capture loop, adaptive FPS, message dispatch, buffer reuse, resource cleanup
-- `ZcuAgent/Capture/X11ScreenCapturer.cs`: XShm/XGetImage, screen size synchronization, X11 error handling
-- `CcuClient/RemoteControlClient.cs`: TCP connection, TLS upgrade, reconnect loop, heartbeat, thread marshaling
-- `CcuClient/ShellQuote.cs` & `SecretProtector.cs`: An toàn thực thi shell SSH và mã hóa DPAPI profiles
-- `CcuUI/Views/RemoteScreenControl.axaml.cs`: Render WriteableBitmap, clipboard hook, direct file/folder paste
-- `CcuUI/Views/HealthMonitorWindow.axaml.cs`: Giám sát GPU/NPU/VPU và phần cứng Rockchip/Intel
-
-## Skill & Command khuyến nghị:
-- `security-audit-stride`: Đánh giá rủi ro bảo mật (STRIDE) cho transport, token, SSH sudo
-- `verify-pr`: Chốt chặn chất lượng kiểm tra build, tests và đồng bộ tài liệu
-
-## UNCERTAIN / Watch out:
-- Khả năng rò rỉ unmanaged memory (SkiaSharp / WriteableBitmap / X11 SHM) khi chạy remote liên tục
-- Tranh chấp luồng giữa UI Thread và TCP Background Task khi cập nhật clipboard/frame
-- An toàn khi truyền file trực tiếp và xử lý quyền root qua SSH STDIN
+# CONTEXT-HINTS: multi-client-remote-broadcast
+- Task: Triển khai Nhiều Máy Cùng Remote 1 Máy Đích (In-Memory Video Broadcaster & Collaborative Master)
+- Modules liên quan:
+  * `IPGS.RemoteControl.ZcuAgent/Net/TcpServer.cs` (Accept loop non-blocking, multi-session management, connection cap)
+  * `IPGS.RemoteControl.ZcuAgent/Net/ClientSession.cs` (Subscription vào video broadcast channel, collaborative input injection)
+  * `IPGS.RemoteControl.ZcuAgent/Capture/ScreenCaptureBroadcaster.cs` (HostedService / Background Worker chụp 1 lần, nén 1 lần, fanout zero-alloc)
+  * `IPGS.RemoteControl.ZcuAgent/Capture/JpegEncoder.cs` (Đảm bảo thread-safety hoặc chuyển thành single-caller trong Broadcaster)
+  * `IPGS.RemoteControl.CcuClient/` & `IPGS.RemoteControl.Tests/` (Unit tests cho multi-client accept, shared broadcaster, input handling)
+- Skills/Commands nên dùng:
+  * `/verify-pr` (`.gemini/commands/verify-pr.md`) sau khi hoàn thành code
+- Watch out (Gotchas):
+  * G009 & G017: Zero-Allocation Frame Streaming — frame JPEG phát cho nhiều client phải dùng chung bộ đệm, cấm `new byte[]` per-client
+  * G014: Socket TCP NoDelay = true và SendBufferSize = 256KB cho mọi client socket
+  * G025: Heartbeat PONG watchdog độc lập từng session

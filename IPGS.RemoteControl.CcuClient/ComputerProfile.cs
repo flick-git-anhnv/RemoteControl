@@ -48,6 +48,9 @@ public sealed class ComputerProfile : INotifyPropertyChanged
     /// <summary>Tên package gỡ cài đặt gần nhất (tùy chọn).</summary>
     public string? LastUninstallPackage { get; set; }
 
+    /// <summary>Tên package app đã khởi động gần nhất (cửa sổ Cài đặt phần mềm từ xa).</summary>
+    public string? LastLaunchPackage { get; set; }
+
     /// <summary>Mã băm SHA-256 của chứng chỉ SSL/TLS tự ký đã lưu (Certificate Pinning chống MitM — audit S3).</summary>
     public string? TlsCertFingerprint { get; set; }
 
@@ -59,6 +62,9 @@ public sealed class ComputerProfile : INotifyPropertyChanged
 
     /// <summary>Cấu hình cài ZcuAgent gần nhất: chất lượng JPEG % (null = chưa lưu).</summary>
     public int? SetupJpegQuality { get; set; }
+
+    /// <summary>Cấu hình cài ZcuAgent gần nhất: giới hạn số máy remote đồng thời (0 = unlimit, 1-5; null = chưa lưu).</summary>
+    public int? SetupMaxConcurrentClients { get; set; }
 
     /// <summary>Thời điểm tạo hồ sơ.</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;

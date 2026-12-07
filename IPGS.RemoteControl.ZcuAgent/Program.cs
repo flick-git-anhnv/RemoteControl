@@ -3,6 +3,7 @@ using IPGS.RemoteControl.ZcuAgent.Auth;
 using IPGS.RemoteControl.ZcuAgent.Capture;
 using IPGS.RemoteControl.ZcuAgent.Input;
 using IPGS.RemoteControl.ZcuAgent.Net;
+using IPGS.RemoteControl.ZcuAgent.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -30,7 +31,12 @@ if (!string.Equals(sessionType, "x11", StringComparison.OrdinalIgnoreCase))
         "Proceeding with X11DisplayResolver auto-detection for Headless/RDP/Virtual sessions...");
 }
 
-var host = Host.CreateDefaultBuilder(args)
+// Chế độ benchmark (Bước 0 — đo FPS ZCU): `--bench` đo capture / so sánh / nén JPEG rồi thoát,
+// KHÔNG mở cổng TCP. Bỏ cờ này khỏi args trước khi đưa vào Host (command-line config provider).
+var benchMode = args.Any(a => string.Equals(a, "--bench", StringComparison.OrdinalIgnoreCase));
+var hostArgs  = args.Where(a => !string.Equals(a, "--bench", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+var host = Host.CreateDefaultBuilder(hostArgs)
     .ConfigureServices((ctx, services) =>
     {
         // Bind AgentOptions from appsettings.json "RemoteControl" section (TDD §12)
@@ -40,9 +46,27 @@ var host = Host.CreateDefaultBuilder(args)
         // Internal services
         services.AddSingleton<AuthManager>();
         services.AddSingleton<IScreenCapturer,   X11ScreenCapturer>();
-        services.AddSingleton<IFrameEncoder,     JpegEncoder>();
+        services.AddSingleton<JpegEncoder>(); // Skia: dự phòng khi thiếu libturbojpeg + chuẩn so sánh của --bench
+        services.AddSingleton<IFrameEncoder>(sp =>
+        {
+            var log   = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Encoder");
+            var turbo = TurboJpegEncoder.TryCreate(sp.GetRequiredService<ILogger<TurboJpegEncoder>>(), out var error);
+            if (turbo is not null)
+            {
+                log.LogInformation("Bộ nén JPEG: libturbojpeg (SIMD)");
+                return turbo;
+            }
+            log.LogWarning("Bộ nén JPEG: Skia (không dùng được libturbojpeg: {Reason}). " +
+                           "Cài libturbojpeg (Ubuntu 22.04) / libturbojpeg0 (Ubuntu 20.04) để nén nhanh hơn ~3 lần.", error);
+            return sp.GetRequiredService<JpegEncoder>();
+        });
         services.AddSingleton<IMouseInjector,    MouseInjector>();
         services.AddSingleton<IKeyboardInjector, KeyboardInjector>();
+        services.AddSingleton<IClipboardService,      LinuxClipboardService>();
+        services.AddSingleton<IMonitorProvider,       XrandrMonitorProvider>();
+        services.AddSingleton<IDesktopPlatformService, LinuxDesktopPlatformService>();
+        services.AddSingleton<ScreenCaptureBroadcaster>();
+        services.AddHostedService(sp => sp.GetRequiredService<ScreenCaptureBroadcaster>());
         services.AddSingleton<TcpServer>();
 
         // Hosted service orchestrates everything
@@ -54,6 +78,9 @@ var host = Host.CreateDefaultBuilder(args)
         logging.AddConsole();
     })
     .Build();
+
+if (benchMode)
+    return EncoderBenchmark.Run(host.Services);
 
 await host.RunAsync();
 return 0;

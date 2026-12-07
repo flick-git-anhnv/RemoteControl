@@ -20,13 +20,13 @@ public partial class SystemInventoryWindow : Window
             
             if (root.TryGetProperty("error", out var err))
             {
-                this.FindControl<TextBlock>("PART_CpuText")!.Text = "Error: " + err.GetString();
+                this.FindControl<TextBlock>("PART_CpuText")!.Text = "Lỗi: " + err.GetString();
                 return;
             }
 
-            this.FindControl<TextBlock>("PART_CpuText")!.Text = root.TryGetProperty("cpu", out var c) ? c.GetString() : "N/A";
+            this.FindControl<TextBlock>("PART_CpuText")!.Text = root.TryGetProperty("cpu", out var c) ? c.GetString() : "Không rõ";
             
-            string memStr = root.TryGetProperty("memory", out var m) ? m.GetString() ?? "N/A" : "N/A";
+            string memStr = root.TryGetProperty("memory", out var m) ? m.GetString() ?? "Không rõ" : "Không rõ";
             if (memStr.EndsWith(" MB"))
             {
                 if (long.TryParse(memStr.Replace(" MB", "").Trim(), out long mb))
@@ -36,12 +36,12 @@ public partial class SystemInventoryWindow : Window
             }
             this.FindControl<TextBlock>("PART_MemText")!.Text = memStr;
             
-            this.FindControl<TextBlock>("PART_OsText")!.Text = root.TryGetProperty("os", out var o) ? o.GetString() : "N/A";
-            this.FindControl<TextBlock>("PART_ArchText")!.Text = root.TryGetProperty("arch", out var a) ? a.GetString() : "N/A";
+            this.FindControl<TextBlock>("PART_OsText")!.Text = root.TryGetProperty("os", out var o) ? o.GetString() : "Không rõ";
+            this.FindControl<TextBlock>("PART_ArchText")!.Text = root.TryGetProperty("arch", out var a) ? a.GetString() : "Không rõ";
         }
         catch
         {
-            this.FindControl<TextBlock>("PART_CpuText")!.Text = "Failed to parse system info.";
+            this.FindControl<TextBlock>("PART_CpuText")!.Text = "Không đọc được thông tin hệ thống từ máy đích.";
         }
     }
 }

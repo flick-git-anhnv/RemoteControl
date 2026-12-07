@@ -39,10 +39,17 @@ internal static class TlsCertificateProvider
                 logger.LogWarning(ex, "TLS: không đọc được chứng chỉ {Path} — sinh chứng chỉ mới", path);
             }
 
-            var cert = CreateSelfSigned();
+            // G034: lấy byte PFX TRỰC TIẾP từ chứng chỉ vừa sinh (khoá ephemeral còn export được),
+            // KHÔNG Export lại từ bản đã import — trên Windows bản import mặc định có khoá non-exportable
+            // → Export() ném "Key not valid for use in specified state" → chứng chỉ chỉ nằm trong bộ nhớ
+            // → vân tay đổi mỗi lần agent khởi động → CCU (đã ghim) từ chối TLS.
+            var pfxBytes = CreateSelfSignedPfx();
+            var cert = new X509Certificate2(pfxBytes);
             try
             {
-                File.WriteAllBytes(path, cert.Export(X509ContentType.Pfx));
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllBytes(path, pfxBytes);
                 if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                     File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 logger.LogInformation("TLS: đã tạo chứng chỉ tự ký, lưu tại {Path}", path);
@@ -55,7 +62,8 @@ internal static class TlsCertificateProvider
         }
     }
 
-    private static X509Certificate2 CreateSelfSigned()
+    /// <summary>Sinh chứng chỉ tự ký, trả về byte PFX (chứa private key) để vừa lưu đĩa vừa nạp dùng.</summary>
+    internal static byte[] CreateSelfSignedPfx()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var req = new CertificateRequest(
@@ -66,6 +74,6 @@ internal static class TlsCertificateProvider
 
         using var selfSigned = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
         // Round-trip qua PFX để private key dùng được với SslStream trên mọi nền tảng.
-        return new X509Certificate2(selfSigned.Export(X509ContentType.Pfx));
+        return selfSigned.Export(X509ContentType.Pfx);
     }
 }

@@ -140,7 +140,7 @@ public partial class FileManagerWindow : Window
                 string username = !string.IsNullOrWhiteSpace(_profile.SshUsername) ? _profile.SshUsername : "kztek";
                 string password = _profile.SshPassword ?? "";
 
-                var sftp = new SftpClient(host, port, username, password);
+                var sftp = SshClientFactory.CreateSftp(host, port, username, password);
                 sftp.Connect();
                 return sftp;
             });
@@ -467,7 +467,7 @@ public partial class FileManagerWindow : Window
             if (failures.Count == 0)
                 SetStatus("Đã xóa xong.");
             else
-                SetStatus($"⚠️ Xóa xong nhưng {failures.Count}/{itemsToDelete.Count} mục bị lỗi: {failures[0]}" +
+                SetStatus($"Xóa xong nhưng {failures.Count}/{itemsToDelete.Count} mục bị lỗi: {failures[0]}" +
                           (failures.Count > 1 ? $" (+{failures.Count - 1} lỗi khác)" : ""));
 
             await LoadDirectoryAsync(currentPath);

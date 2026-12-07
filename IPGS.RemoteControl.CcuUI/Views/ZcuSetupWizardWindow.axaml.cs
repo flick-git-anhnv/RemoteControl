@@ -28,6 +28,23 @@ namespace IPGS.RemoteControl.CcuUI.Views
         {
         }
 
+        private async Task RefreshPinnedTlsFingerprintAsync(string host, int port)
+        {
+            try
+            {
+                Log("Đang đọc vân tay chứng chỉ TLS của Remote Agent...");
+                var fp = await ZcuAgentDiscoveryService.ProbeTlsFingerprintAsync(host, port);
+                if (!ComputerProfileStore.Instance.ReplaceTlsFingerprint(host, port, fp)) return;
+                Log(fp is null
+                    ? "Chưa đọc được vân tay TLS — đã bỏ ghim cũ, lần kết nối đầu tiên sẽ tự ghim lại."
+                    : $"Đã ghim vân tay TLS mới: {fp[..Math.Min(16, fp.Length)]}…");
+            }
+            catch (Exception ex)
+            {
+                Log("Không cập nhật được vân tay TLS: " + ex.Message);
+            }
+        }
+
         public ZcuSetupWizardWindow(ComputerProfile prefill)
         {
             InitializeComponent();
@@ -56,6 +73,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
             if (!string.IsNullOrWhiteSpace(prefill.SetupAllowedClientIPs)) PART_AllowedIPs.Text = prefill.SetupAllowedClientIPs;
             if (prefill.SetupTargetFps is > 0) PART_TargetFps.Text = prefill.SetupTargetFps.Value.ToString();
             if (prefill.SetupJpegQuality is > 0) PART_JpegQuality.Text = prefill.SetupJpegQuality.Value.ToString();
+            if (prefill.SetupMaxConcurrentClients.HasValue) PART_MaxConcurrentClients.Text = prefill.SetupMaxConcurrentClients.Value.ToString();
         }
 
         private void GenerateRandomToken()
@@ -82,8 +100,10 @@ namespace IPGS.RemoteControl.CcuUI.Views
             string allowedIps = PART_AllowedIPs.Text?.Trim() is { Length: > 0 } ips
                 ? ips
                 : SshInstallerOptions.DefaultLanAllowedClientIPs;
-            if (!int.TryParse(PART_TargetFps.Text?.Trim(), out int targetFps)) targetFps = 15;
+            if (!int.TryParse(PART_TargetFps.Text?.Trim(), out int targetFps)) targetFps = 30;
             if (!int.TryParse(PART_JpegQuality.Text?.Trim(), out int jpegQuality)) jpegQuality = 70;
+            if (!int.TryParse(PART_MaxConcurrentClients.Text?.Trim(), out int maxConcurrentClients)) maxConcurrentClients = 3;
+            maxConcurrentClients = maxConcurrentClients <= 0 ? 0 : Math.Min(5, maxConcurrentClients);
 
             if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser) || string.IsNullOrEmpty(token))
             {
@@ -102,6 +122,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 known.SetupAllowedClientIPs = allowedIps;
                 known.SetupTargetFps = targetFps;
                 known.SetupJpegQuality = jpegQuality;
+                known.SetupMaxConcurrentClients = maxConcurrentClients;
                 ComputerProfileStore.Instance.Save(known);
             }
 
@@ -111,21 +132,20 @@ namespace IPGS.RemoteControl.CcuUI.Views
             // F04: reset status cũ (VD lỗi validation đỏ của lần bấm trước) ngay khi bắt đầu
             // lượt cài mới — nếu không, thông báo lỗi cũ treo suốt quá trình cài gây nhầm lẫn.
             PART_StatusMsg.Foreground = Avalonia.Media.Brushes.SlateGray;
-            PART_StatusMsg.Text = "Đang cài đặt ZcuAgent...";
+            PART_StatusMsg.Text = "Đang cài đặt Remote Agent (tự động nhận diện Linux / Windows)...";
 
             // F06: cảnh báo (không chặn) khi cấu hình yếu — token ngắn dễ đoán hoặc whitelist mở toàn mạng.
             if (token.Length < 16)
-                Log("⚠️ CẢNH BÁO BẢO MẬT: Token ngắn hơn 16 ký tự — dễ bị đoán. Dùng nút 🎲 Sinh Token để tạo token ngẫu nhiên mạnh.");
+                Log("CẢNH BÁO BẢO MẬT: Token ngắn hơn 16 ký tự — dễ bị đoán. Dùng nút Sinh Token để tạo token ngẫu nhiên mạnh.");
             if (allowedIps.Contains("0.0.0.0/0") || allowedIps.Contains("::/0"))
-                Log("⚠️ CẢNH BÁO BẢO MẬT: AllowedClientIPs đang mở cho MỌI IP (0.0.0.0/0) — nên giới hạn về dải LAN quản trị (VD 192.168.0.0/16).");
+                Log("ℹAllowedClientIPs: Cấu hình mở cho mọi IP (0.0.0.0/0).");
 
-            // Search for local ZcuAgent publish directory to upload if available.
-            // A4: PHẢI await bản async — bản cũ chạy đồng bộ Process.WaitForExit(30000)
-            // ngay trên UI thread → cửa sổ đơ tối đa 30 giây.
-            string? publishDir = await FindZcuAgentPublishDirAsync();
+            // Để ZcuRemoteInstallerService tự nhận diện HĐH máy đích (Linux vs Windows) sau khi mở SSH
+            // rồi chọn đúng bộ cài (ZcuAgent linux-x64 hoặc WinAgent win-x64) / tự động dotnet publish.
+            string? publishDir = FindPrebuiltZcuAgentPublishDir();
             if (publishDir != null)
             {
-                Log("📁 Đã tìm thấy thư mục publish ZcuAgent tại: " + publishDir);
+                Log("Đã tìm thấy bộ cài Remote Agent (Linux) dựng sẵn tại: " + publishDir);
             }
 
             var options = new SshInstallerOptions
@@ -139,6 +159,7 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 AllowedClientIPs = allowedIps,
                 TargetFps = targetFps,
                 JpegQuality = jpegQuality,
+                MaxConcurrentClients = maxConcurrentClients,
                 PublishSourceDir = publishDir
             };
 
@@ -155,15 +176,16 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 });
 
                 PART_StatusMsg.Foreground = Avalonia.Media.Brushes.Green;
-                PART_StatusMsg.Text = "🎉 Cài đặt ZcuAgent hoàn tất!";
+                PART_StatusMsg.Text = "Cài đặt Remote Agent hoàn tất!";
 
-                // Save to computer profile if checked
-                if (PART_CheckSaveProfile.IsChecked == true)
+                // Máy ĐÃ có trong danh sách: luôn cập nhật token/cổng mới — agent vừa nhận token này, giữ token cũ
+                // trong CCU thì bấm "Kết nối" sẽ báo sai token. Tick chỉ quyết định có THÊM máy mới vào danh sách không.
+                var existing = ComputerProfileStore.Instance.GetById(_prefillId)
+                    ?? ComputerProfileStore.Instance.GetAll().FirstOrDefault(p =>
+                        p.Host.Equals(_sshHost, StringComparison.OrdinalIgnoreCase));
+                if (existing != null || PART_CheckSaveProfile.IsChecked == true)
                 {
                     // Cập nhật CHÍNH máy đang cài (giữ Id/Tên/Ghi chú/MAC) — không tạo bản sao mới.
-                    var existing = ComputerProfileStore.Instance.GetById(_prefillId)
-                        ?? ComputerProfileStore.Instance.GetAll().FirstOrDefault(p =>
-                            p.Host.Equals(_sshHost, StringComparison.OrdinalIgnoreCase));
                     var profile = new ComputerProfile
                     {
                         Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
@@ -178,9 +200,11 @@ namespace IPGS.RemoteControl.CcuUI.Views
                         MacAddress = existing?.MacAddress,
                         LastAppInstallerPath = existing?.LastAppInstallerPath,
                         LastUninstallPackage = existing?.LastUninstallPackage,
+                        LastLaunchPackage = existing?.LastLaunchPackage,
                         SetupAllowedClientIPs = allowedIps,
                         SetupTargetFps = targetFps,
                         SetupJpegQuality = jpegQuality,
+                        SetupMaxConcurrentClients = maxConcurrentClients,
                         CreatedAt = existing?.CreatedAt ?? DateTimeOffset.Now,
                         LastConnectedAt = DateTimeOffset.Now
                     };
@@ -188,14 +212,18 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     CreatedProfile = profile;
                 }
 
+                // G028: agent vừa cài lại có thể mang chứng chỉ TLS khác → ghim lại vân tay theo agent hiện tại,
+                // nếu không CCU sẽ từ chối TLS (vân tay cũ trong profiles.json) và màn hình điều khiển bị đen.
+                await RefreshPinnedTlsFingerprintAsync(_sshHost, agentPort);
+
                 await Task.Delay(1500);
                 Close(CreatedProfile);
             }
             catch (Exception ex)
             {
                 PART_StatusMsg.Foreground = Avalonia.Media.Brushes.Red;
-                PART_StatusMsg.Text = "❌ Cài đặt thất bại: " + ex.Message;
-                Log("❌ LỖI: " + ex.Message);
+                PART_StatusMsg.Text = "Cài đặt thất bại: " + ex.Message;
+                Log("LỖI: " + ex.Message);
             }
             finally
             {
@@ -203,69 +231,25 @@ namespace IPGS.RemoteControl.CcuUI.Views
             }
         }
 
-        private async Task<string?> FindZcuAgentPublishDirAsync()
+        /// <summary>Dùng chung với "Cài / Cập nhật Remote Agent" hàng loạt (BulkActionWindow).</summary>
+        internal static string? FindPrebuiltZcuAgentPublishDir()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string embedded = Path.Combine(baseDir, "Resources", "zcu-agent", "linux-x64");
+            if (Directory.Exists(embedded) && File.Exists(Path.Combine(embedded, "IPGS.RemoteControl.ZcuAgent")))
+                return embedded;
+
             string candidate1 = Path.Combine(baseDir, "publish", "linux-x64");
             if (Directory.Exists(candidate1) && File.Exists(Path.Combine(candidate1, "IPGS.RemoteControl.ZcuAgent")))
                 return candidate1;
 
-            string candidate2 = Path.Combine(Directory.GetCurrentDirectory(), "IPGS.RemoteControl.ZcuAgent", "publish", "linux-x64");
-            if (Directory.Exists(candidate2) && File.Exists(Path.Combine(candidate2, "IPGS.RemoteControl.ZcuAgent")))
-                return candidate2;
-
-            // Search parent directories up to 3 levels for IPGS.RemoteControl.ZcuAgent/publish/linux-x64
             string? dir = Directory.GetCurrentDirectory();
-            for (int i = 0; i < 4 && dir != null; i++)
+            for (int i = 0; i < 6 && dir != null; i++)
             {
                 string path = Path.Combine(dir, "IPGS.RemoteControl.ZcuAgent", "publish", "linux-x64");
                 if (Directory.Exists(path) && File.Exists(Path.Combine(path, "IPGS.RemoteControl.ZcuAgent")))
                     return path;
                 dir = Directory.GetParent(dir)?.FullName;
-            }
-
-            // Auto-trigger dotnet publish if project exists locally
-            string? projDir = Directory.GetCurrentDirectory();
-            for (int i = 0; i < 4 && projDir != null; i++)
-            {
-                string csprojPath = Path.Combine(projDir, "IPGS.RemoteControl.ZcuAgent", "IPGS.RemoteControl.ZcuAgent.csproj");
-                if (File.Exists(csprojPath))
-                {
-                    try
-                    {
-                        Log("⚙️ Đang tự động chạy 'dotnet publish' để tạo file thực thi ZcuAgent linux-x64 (tối đa 30 giây)...");
-                        string outDir = Path.Combine(projDir, "IPGS.RemoteControl.ZcuAgent", "publish", "linux-x64");
-                        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"publish \"{csprojPath}\" -c Release -r linux-x64 --self-contained false -o \"{outDir}\"")
-                        {
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        };
-                        using var proc = System.Diagnostics.Process.Start(psi);
-                        if (proc != null)
-                        {
-                            // A4: WaitForExitAsync thay WaitForExit(30000) — không block UI thread,
-                            // progress bar/log console vẫn phản hồi trong lúc publish chạy.
-                            using var timeoutCts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
-                            try
-                            {
-                                await proc.WaitForExitAsync(timeoutCts.Token);
-                            }
-                            catch (OperationCanceledException)
-                            {
-                                try { proc.Kill(entireProcessTree: true); } catch { /* best effort */ }
-                                Log("⚠️ 'dotnet publish' quá 30 giây — đã hủy, bỏ qua bước auto-publish.");
-                            }
-                        }
-
-                        if (Directory.Exists(outDir) && File.Exists(Path.Combine(outDir, "IPGS.RemoteControl.ZcuAgent")))
-                            return outDir;
-                    }
-                    catch (Exception ex)
-                    {
-                        Log("⚠️ Không thể tự động publish ZcuAgent: " + ex.Message);
-                    }
-                }
-                projDir = Directory.GetParent(projDir)?.FullName;
             }
 
             return null;

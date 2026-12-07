@@ -15,7 +15,7 @@
 # Chạy (mặc định bật tất cả):
 #   bash scripts/lubuntu-kiosk/2-configure-system.sh [kiosk_user] [app_exec]
 #
-# Chạy có chọn lọc (tham số 3-10: 1=bật, 0=bỏ qua, mặc định 1 nếu không truyền):
+# Chạy có chọn lọc (tham số 3-10: 1=áp dụng, 0=HOÀN TÁC về mặc định, mặc định 1 nếu không truyền):
 #   bash scripts/lubuntu-kiosk/2-configure-system.sh <kiosk_user> <app_exec> \
 #        <block_sleep> <enable_autologin> <disable_sw_update> <enable_autostart> \
 #        <lock_single_desktop> <lockdown_shell> <enable_watchdog> <enable_firewall>
@@ -30,8 +30,8 @@
 #                         (Lubuntu cũ hơn dùng LXDE/LightDM) cho kiosk_user.
 #   disable_sw_update    Ẩn popup update-notifier (Lubuntu vẫn dựa trên Ubuntu nên có
 #                         gói này).
-#   enable_autostart     Autostart app iPGS + unclutter khi vào desktop (XDG chuẩn,
-#                         LXQt đọc y hệt GNOME).
+#   enable_autostart     Autostart app iPGS khi vào desktop (XDG chuẩn, LXQt đọc y hệt
+#                         GNOME). unclutter do 1-install-software.sh quản lý.
 #   lock_single_desktop  Khoá còn 1 desktop/workspace tĩnh trong Openbox (tương đương
 #                         num-workspaces=1 bản GNOME) — giảm bề mặt thoát kiosk.
 #   lockdown_shell       Khoá phím tắt thoát kiosk — 2 lớp: (1) Openbox rc.xml (Alt+F4,
@@ -71,6 +71,7 @@ LOCKDOWN_SHELL="${8:-1}"
 ENABLE_WATCHDOG="${9:-1}"
 ENABLE_FIREWALL="${10:-1}"
 
+DEPLOY_SCOPE="${DEPLOY_SCOPE:-all}"
 _sudo() {
     if [ -n "${KIOSK_SUDO_PASS:-}" ]; then
         echo "$KIOSK_SUDO_PASS" | sudo -S "$@" 2>/dev/null
@@ -78,6 +79,22 @@ _sudo() {
         sudo "$@"
     fi
 }
+
+# ─────────────────────────────────────────────────────────────
+# Giải symlink để lấy đường dẫn tuyệt đối THẬT của binary/script.
+_get_real_exec() {
+    local app="$1"
+    local resolved
+    if [ "${app:0:1}" = "/" ]; then
+        resolved="$(readlink -f "$app" 2>/dev/null || echo "$app")"
+    else
+        local found; found="$(command -v "$app" 2>/dev/null || true)"
+        if [ -z "$found" ]; then echo "$app"; return 0; fi
+        resolved="$(readlink -f "$found" 2>/dev/null || echo "$found")"
+    fi
+    echo "$resolved"
+}
+
 
 echo "=== [2] Cấu hình hệ thống cho Kiosk iPGS — Lubuntu (LXQt) ==="
 echo "  Kiosk user : $KIOSK_USER"
@@ -91,10 +108,54 @@ if [ "$EUID" -eq 0 ]; then
     exit 1
 fi
 
+_uid="$(id -u)"
+_x11_env_init() {
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$_uid}"
+    local sysenv
+    sysenv="$(systemctl --user show-environment 2>/dev/null || true)"
+    _import_sysenv() {
+        local key="$1" val
+        val="$(printf '%s\n' "$sysenv" | sed -n "s/^${key}=//p" | head -n1)"
+        [ -n "$val" ] && export "${key}=${val}" || true
+    }
+    _import_sysenv XDG_CONFIG_DIRS
+    _import_sysenv XDG_DATA_DIRS
+    _import_sysenv XDG_MENU_PREFIX
+    _import_sysenv XDG_SESSION_DESKTOP
+    _import_sysenv XDG_CONFIG_HOME
+    _import_sysenv XDG_DATA_HOME
+    _import_sysenv QT_QPA_PLATFORMTHEME
+    export XDG_MENU_PREFIX="${XDG_MENU_PREFIX:-lxqt-}"
+    if [ -z "${DISPLAY:-}" ]; then
+        DISPLAY="$(printf '%s\n' "$sysenv" | sed -n 's/^DISPLAY=//p' | head -n1)"
+    fi
+    export DISPLAY="${DISPLAY:-:0}"
+    if [ -z "${XAUTHORITY:-}" ] || [ ! -r "${XAUTHORITY:-}" ]; then
+        local xa
+        xa="$(printf '%s\n' "$sysenv" | sed -n 's/^XAUTHORITY=//p' | head -n1)"
+        [ -n "$xa" ] && [ -r "$xa" ] || xa="$(ls "$HOME/.Xauthority" "/run/user/$_uid/gdm/Xauthority" "/run/user/$_uid"/xauth_* /tmp/xauth_* 2>/dev/null | head -n1 || true)"
+        [ -n "$xa" ] && [ -r "$xa" ] || xa="$(ps -eo comm,args 2>/dev/null | awk '$1 ~ /^Xorg/ { for (i=2; i<=NF; i++) if ($i=="-auth" && i<NF) { print $(i+1); exit } }')"
+        if [ -n "$xa" ]; then export XAUTHORITY="$xa"; fi
+    fi
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        local dbus
+        dbus="$(printf '%s\n' "$sysenv" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n1)"
+        if [ -n "$dbus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="$dbus"
+        elif [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+        fi
+    fi
+}
+
 # ─────────────────────────────────────────────────────────────
 # [1/9] Chặn suspend/sleep + tắt DPMS/screensaver X11 — cơ chế DE-agnostic (systemd +
 # X11 core, không phụ thuộc GNOME hay LXQt) nên dùng được thay cho gsettings power.
-if [ "$BLOCK_SLEEP" = "1" ]; then
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+_x11_env_init
+if [ "${SKIP_SLEEP:-0}" = "1" ]; then
+    echo "=== [1/9] [SKIP] Giữ nguyên cấu hình Sleep/DPMS (SKIP_SLEEP=1) ==="
+elif [ "$BLOCK_SLEEP" = "1" ]; then
     echo "=== [1/9] Chặn suspend/sleep + tắt DPMS/screensaver ==="
     _sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
     xset s off 2>/dev/null || true
@@ -114,6 +175,9 @@ OB_DIR="$HOME/.config/openbox"
 OB_RC="$OB_DIR/rc.xml"
 mkdir -p "$OB_DIR"
 
+if [ "${SKIP_LOCK_DESKTOP:-0}" = "1" ]; then
+    echo "=== [2/9] [SKIP] Giữ nguyên cấu hình số desktop Openbox (SKIP_LOCK_DESKTOP=1) ==="
+else
 # XÁC MINH THẬT trên Lubuntu 22.04 (192.168.21.39, gói lxqt-session 0.17, openbox
 # 3.6.1): package "openbox" chỉ ship /etc/xdg/openbox/rc.xml — KHÔNG có file nào tên
 # "lxqt-rc.xml" trên toàn hệ thống, và không có symlink openbox-lxqt (kiểu
@@ -156,8 +220,14 @@ if [ -f "$OB_RC" ]; then
             sed -i '/<desktops>/,/<\/desktops>/ s|<number>[0-9]*</number>|<number>4</number>|' "$OB_RC"
         fi
     fi
+    if [ "${SKIP_LOCKDOWN:-0}" = "1" ] && [ "$LOCKDOWN_SHELL" = "1" ]; then
+        chmod 444 "$OB_RC" 2>/dev/null || true
+        _sudo chattr +i "$OB_RC" 2>/dev/null || true
+    fi
+    openbox --reconfigure >/dev/null 2>&1 || true
 else
     echo "CẢNH BÁO: không tìm thấy $OB_RC hoặc mẫu hệ thống — bỏ qua bước khoá desktop. Đăng nhập vào LXQt 1 lần rồi chạy lại." >&2
+fi
 fi
 
 # ─────────────────────────────────────────────────────────────
@@ -175,7 +245,9 @@ _detect_dm() {
 }
 
 # ─────────────────────────────────────────────────────────────
-if [ "$ENABLE_AUTOLOGIN" = "1" ]; then
+if [ "${SKIP_AUTOLOGIN:-0}" = "1" ]; then
+    echo "=== [3/9] [SKIP] Giữ nguyên cấu hình Autologin (SKIP_AUTOLOGIN=1) ==="
+elif [ "$ENABLE_AUTOLOGIN" = "1" ]; then
     DM_NAME="$(_detect_dm)"
     echo "=== [3/9] Autologin cho user '$KIOSK_USER' (display manager: ${DM_NAME:-không rõ}) ==="
     AUTOLOGIN_OK=0
@@ -219,8 +291,10 @@ else
         *)       echo "CẢNH BÁO: không xác định được display manager — bỏ qua tắt autologin." >&2 ;;
     esac
 fi
+fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
+if [ "$DEPLOY_SCOPE" != "machine" ]; then
 if [ "$DISABLE_SW_UPDATE" = "1" ]; then
     echo "=== [4/9] Tắt popup Software Updater ==="
     mkdir -p "$HOME/.config/autostart"
@@ -234,24 +308,18 @@ EOF
         echo "  → Không thấy update-notifier.desktop, bỏ qua."
     fi
 else
-    echo "=== [4/9] Bỏ qua (không chọn) ==="
+    echo "=== [4/9] Bật lại Software Updater (mặc định) ==="
+    if [ -f "$HOME/.config/autostart/update-notifier.desktop" ] && \
+       grep -qx 'Hidden=true' "$HOME/.config/autostart/update-notifier.desktop"; then
+        rm -f "$HOME/.config/autostart/update-notifier.desktop"
+        echo "  → Đã xoá override ẩn update-notifier (popup cập nhật hiện lại từ lần đăng nhập kế tiếp)."
+    else
+        echo "  → Không có override ẩn update-notifier — giữ nguyên."
+    fi
 fi
 
-# ─────────────────────────────────────────────────────────────
-_get_real_exec() {
-    local app="$1"
-    local resolved
-    if [ "${app:0:1}" = "/" ]; then
-        resolved="$(readlink -f "$app" 2>/dev/null || echo "$app")"
-    else
-        local found; found="$(command -v "$app" 2>/dev/null || true)"
-        if [ -z "$found" ]; then echo "$app"; return 0; fi
-        resolved="$(readlink -f "$found" 2>/dev/null || echo "$found")"
-    fi
-    echo "$resolved"
-}
 
-echo "=== [5/9] Autostart app iPGS + unclutter khi vào desktop (Autostart=$ENABLE_AUTOSTART, Watchdog=$ENABLE_WATCHDOG) ==="
+echo "=== [5/9] Autostart app iPGS khi vào desktop (Autostart=$ENABLE_AUTOSTART, Watchdog=$ENABLE_WATCHDOG) ==="
 mkdir -p "$HOME/.config/autostart"
 
 if [ "$ENABLE_WATCHDOG" = "1" ]; then
@@ -270,22 +338,8 @@ else
     echo "  → Autostart + Watchdog đều TẮT: đã xóa autostart .desktop của app (nếu có)."
 fi
 
-if [ "$ENABLE_AUTOSTART" = "1" ]; then
-    if command -v unclutter >/dev/null 2>&1; then
-        cat > "$HOME/.config/autostart/unclutter.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Unclutter
-Exec=unclutter -idle 1
-EOF
-        echo "  → Đã tạo $HOME/.config/autostart/unclutter.desktop"
-    else
-        echo "CẢNH BÁO: chưa thấy lệnh 'unclutter' — chạy 1-install-software.sh trước khi chạy script này." >&2
-    fi
-else
-    rm -f "$HOME/.config/autostart/unclutter.desktop"
-    echo "  → Autostart TẮT: đã xóa unclutter.desktop (nếu có)."
-fi
+# unclutter.desktop KHÔNG còn do ô Autostart quản lý — thuộc ô "Cài unclutter" (tab Config
+# máy tính, 1-install-software.sh), tránh 2 ô cùng tạo/xoá 1 file và đá nhau.
 
 # Desktop icon LXQt: pcmanfm-qt chạy .desktop trên ~/Desktop chỉ cần chmod +x (không
 # cần "gio set trusted" — đó là cơ chế riêng của GNOME Files/Nautilus).
@@ -296,6 +350,7 @@ done
 echo "  → Đã chmod +x mọi icon .desktop trên $HOME/Desktop (pcmanfm-qt không cần cờ trusted riêng)."
 
 # ─────────────────────────────────────────────────────────────
+fi # [DEPLOY_SCOPE != machine]
 # [6/9] F09-tương-đương — Khoá phím tắt thoát kiosk trong Openbox rc.xml.
 #
 # KHÁC BIỆT QUAN TRỌNG SO VỚI BẢN GNOME: dconf có cơ chế LOCK cấp hệ thống (user
@@ -303,41 +358,59 @@ echo "  → Đã chmod +x mọi icon .desktop trên $HOME/Desktop (pcmanfm-qt kh
 # 1 file cấu hình thường, user (hoặc app nào đó) vẫn có thể sửa lại nếu có quyền ghi.
 # Giảm nhẹ bằng cách set file thành 444 + chattr +i (immutable, cần root để gỡ) sau khi
 # sửa — không tuyệt đối bằng dconf lock nhưng đủ chặn thao tác vô tình/qua GUI.
+# FIX: trước đây khối này lồng if sai (nhánh "không tìm thấy rc.xml" thực ra chạy khi deploy
+# tab phần mềm, phần [6b] chạy cả khi deploy tab phần mềm và chỉ chạy khi có rc.xml), và
+# bỏ tick "Khoá lối thoát" KHÔNG trả lại các keybind Openbox đã xoá. Giờ: keybind bị xoá
+# được cất vào $OB_KEYBIND_STORE, bỏ tick → chèn lại đúng các keybind đó.
+OB_KEYBIND_STORE="$OB_DIR/kiosk-removed-keybinds.xml"
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+if [ "${SKIP_LOCKDOWN:-0}" = "1" ]; then
+    echo "=== [6/9] [SKIP] Giữ nguyên cấu hình khoá phím tắt (SKIP_LOCKDOWN=1) ==="
+else
 if [ -f "$OB_RC" ]; then
+    _sudo chattr -i "$OB_RC" 2>/dev/null || true
+    chmod u+w "$OB_RC" 2>/dev/null || true
     if [ "$LOCKDOWN_SHELL" = "1" ]; then
         echo "=== [6/9] Khoá phím tắt thoát kiosk (Openbox rc.xml) ==="
-        _sudo chattr -i "$OB_RC" 2>/dev/null || true
-        chmod u+w "$OB_RC" 2>/dev/null || true
-
-        # Xoá các <keybind key="..."> nguy hiểm nếu có (Alt+F4 đóng cửa sổ, Alt+Tab
-        # chuyển app, Ctrl+Alt+T mở terminal, Alt+F2 run dialog, Alt+Space menu cửa
-        # sổ, phím Super mở menu chính). Cách an toàn nhất với sed đa dòng là dùng
-        # python3 (có sẵn trên hầu hết Lubuntu) để parse XML đúng cấu trúc thay vì
-        # regex fragile trên thẻ lồng nhau.
+        # Xoá các <keybind key="..."> nguy hiểm (Alt+F4, Alt+Tab, Ctrl+Alt+T, Alt+F2,
+        # Alt+Space, phím Super...) — parse XML bằng python3 thay vì sed đa dòng. Keybind
+        # gốc được cất vào $OB_KEYBIND_STORE để bỏ tick là trả lại được.
         if command -v python3 >/dev/null 2>&1; then
-            python3 - "$OB_RC" <<'PYEOF'
-import sys, xml.etree.ElementTree as ET
+            python3 - "$OB_RC" "$OB_KEYBIND_STORE" <<'PYEOF'
+import os, sys, xml.etree.ElementTree as ET
 
-path = sys.argv[1]
+path, store = sys.argv[1], sys.argv[2]
+NS = 'http://openbox.org/3.4/rc'
 DANGEROUS_KEYS = {
     "A-F4", "A-Tab", "A-S-Tab", "C-A-T", "A-F2", "A-space",
     "W", "A-grave", "C-A-Escape", "C-A-Delete",
 }
-
 try:
-    ET.register_namespace('', 'http://openbox.org/3.4/rc')
+    ET.register_namespace('', NS)
     tree = ET.parse(path)
     root = tree.getroot()
-    ns = {'ob': 'http://openbox.org/3.4/rc'}
+    saved = {}
+    if os.path.isfile(store):
+        try:
+            for kb in ET.parse(store).getroot():
+                saved.setdefault(kb.get('key', ''), kb)
+        except Exception:
+            pass
     removed = 0
-    for keyboard in root.iter('{http://openbox.org/3.4/rc}keyboard'):
-        for kb in list(keyboard.findall('{http://openbox.org/3.4/rc}keybind')):
+    for keyboard in root.iter('{%s}keyboard' % NS):
+        for kb in list(keyboard.findall('{%s}keybind' % NS)):
             key = kb.get('key', '')
             if key in DANGEROUS_KEYS:
+                saved.setdefault(key, kb)
                 keyboard.remove(kb)
                 removed += 1
     tree.write(path, xml_declaration=True, encoding='UTF-8')
-    print(f"  -> Da xoa {removed} keybind nguy hiem trong <keyboard> (Openbox rc.xml).")
+    if saved:
+        holder = ET.Element('{%s}removed' % NS)
+        for kb in saved.values():
+            holder.append(kb)
+        ET.ElementTree(holder).write(store, xml_declaration=True, encoding='UTF-8')
+    print(f"  -> Da xoa {removed} keybind nguy hiem (cat ban goc vao {store}).")
 except Exception as e:
     print(f"CANH BAO: khong parse duoc {path} bang python3 ({e}) - bo qua buoc khoa phim tat.", file=sys.stderr)
 PYEOF
@@ -345,23 +418,49 @@ PYEOF
             echo "CẢNH BÁO: không có python3 — bỏ qua khoá phím tắt Openbox (cần python3 để parse XML an toàn)." >&2
         fi
 
-        # XÁC MINH THẬT: chạy qua SSH không có DISPLAY sẽ in "Openbox-Message: Failed to
-        # open the display..." ra STDOUT (không phải stderr) nên `2>/dev/null` không che
-        # được — dùng >/dev/null 2>&1 để nuốt cả 2. Vô hại khi chạy trong phiên desktop
-        # thật có DISPLAY (trường hợp thực tế của script này).
+        # Chạy qua SSH không có DISPLAY, openbox in "Failed to open the display" ra STDOUT
+        # → nuốt cả stdout lẫn stderr, nhưng vẫn nạp DISPLAY/XAUTHORITY thật nếu X11 đang chạy.
+        _x11_env_init
         openbox --reconfigure >/dev/null 2>&1 || true
         chmod 444 "$OB_RC" 2>/dev/null || true
         _sudo chattr +i "$OB_RC" 2>/dev/null || echo "  CẢNH BÁO: không set immutable (chattr +i) — filesystem có thể không hỗ trợ (VD overlayfs)." >&2
         echo "  → Đã áp dụng + đặt $OB_RC read-only (444 + chattr +i nếu hỗ trợ)."
-        echo "  Gỡ khoá bảo trì: sudo chattr -i $OB_RC && chmod u+w $OB_RC (rồi tự sửa lại hoặc chạy lại script với tham số 8 = 0)."
     else
-        echo "=== [6/9] GỠ khoá phím tắt (chế độ bảo trì) ==="
-        _sudo chattr -i "$OB_RC" 2>/dev/null || true
-        chmod u+w "$OB_RC" 2>/dev/null || true
-        echo "  → Đã gỡ read-only khỏi $OB_RC (bạn cần tự khôi phục nội dung từ file .bak-* nếu muốn trả lại phím tắt mặc định)."
+        echo "=== [6/9] GỠ khoá phím tắt Openbox (trả lại keybind đã xoá) ==="
+        if [ -f "$OB_KEYBIND_STORE" ] && command -v python3 >/dev/null 2>&1; then
+            python3 - "$OB_RC" "$OB_KEYBIND_STORE" <<'PYEOF'
+import os, sys, xml.etree.ElementTree as ET
+
+path, store = sys.argv[1], sys.argv[2]
+NS = 'http://openbox.org/3.4/rc'
+try:
+    ET.register_namespace('', NS)
+    tree = ET.parse(path)
+    root = tree.getroot()
+    keyboard = root.find('{%s}keyboard' % NS)
+    if keyboard is None:
+        keyboard = ET.SubElement(root, '{%s}keyboard' % NS)
+    existing = {kb.get('key', '') for kb in keyboard.findall('{%s}keybind' % NS)}
+    restored = 0
+    for kb in ET.parse(store).getroot():
+        if kb.get('key', '') not in existing:
+            keyboard.append(kb)
+            restored += 1
+    tree.write(path, xml_declaration=True, encoding='UTF-8')
+    os.remove(store)
+    print(f"  -> Da tra lai {restored} keybind (Openbox rc.xml).")
+except Exception as e:
+    print(f"CANH BAO: khong khoi phuc duoc keybind ({e}) - xem {store} va {path}.bak-*.", file=sys.stderr)
+PYEOF
+        else
+            echo "  → Không có keybind nào bị kiosk xoá trước đó — chỉ gỡ read-only."
+        fi
+        _x11_env_init
+        openbox --reconfigure >/dev/null 2>&1 || true
+        echo "  → Đã gỡ read-only khỏi $OB_RC."
     fi
 else
-    echo "=== [6/9] Bỏ qua khoá phím tắt — không tìm thấy $OB_RC ===" >&2
+    echo "CẢNH BÁO: không tìm thấy $OB_RC — bỏ qua khoá/gỡ khoá phím tắt Openbox." >&2
 fi
 
 # ─────────────────────────────────────────────────────────────
@@ -382,7 +481,7 @@ fi
 GKS_CONF="$HOME/.config/lxqt/globalkeyshortcuts.conf"
 if [ ! -f "$GKS_CONF" ]; then
     mkdir -p "$HOME/.config/lxqt"
-    for _tmpl in /etc/xdg/lxqt/globalkeyshortcuts.conf/globalkeyshortcuts.conf /etc/xdg/lxqt/globalkeyshortcuts.conf; do
+    for _tmpl in /etc/xdg/lxqt/globalkeyshortcuts.conf; do
         if [ -f "$_tmpl" ]; then
             cp "$_tmpl" "$GKS_CONF"
             echo "  → Đã khởi tạo $GKS_CONF từ mẫu hệ thống $_tmpl."
@@ -392,22 +491,22 @@ if [ ! -f "$GKS_CONF" ]; then
 fi
 
 if [ -f "$GKS_CONF" ]; then
-    cp "$GKS_CONF" "$GKS_CONF.bak-$(date +%Y%m%d%H%M%S)"
     if command -v python3 >/dev/null 2>&1; then
+        cp "$GKS_CONF" "$GKS_CONF.bak-$(date +%Y%m%d%H%M%S)"
         if [ "$LOCKDOWN_SHELL" = "1" ]; then
             echo "=== [6b/9] Khoá phím tắt thoát kiosk thật (lxqt-globalkeyshortcuts) ==="
-            python3 - "$GKS_CONF" 1 <<'PYEOF'
+        else
+            echo "=== [6b/9] GỠ khoá phím tắt thật (chế độ bảo trì) ==="
+        fi
+        # 1 = khoá (Enabled=false), 0 = bật lại (Enabled=true) — cùng 1 đoạn code 2 chiều.
+        python3 - "$GKS_CONF" "$LOCKDOWN_SHELL" <<'PYEOF'
 import sys, configparser
 
 path, hide = sys.argv[1], sys.argv[2] == "1"
-# Comment= key trong file gốc có ký tự "%" (VD \x2600) khiến configparser hiểu nhầm
-# thành interpolation — tắt interpolation để đọc/ghi nguyên văn, không phá nội dung.
 cp = configparser.ConfigParser(interpolation=None)
 cp.optionxform = str  # giữ nguyên hoa/thường của key
 cp.read(path, encoding="utf-8")
-
-# Tên section là key tổ hợp phím đã percent-encode (dấu + -> %2B), kèm hậu tố ".<n>"
-# để phân biệt (VD "Control%2BAlt%2BT.4"). So khớp theo phần TRƯỚC dấu chấm cuối.
+# Section dạng "<phím>.<số thứ tự>" — so khớp theo phần phím (trước dấu chấm cuối).
 DANGEROUS_PREFIXES = {
     "Control%2BAlt%2BT",        # Ctrl+Alt+T - mo Terminal
     "Control%2BAlt%2BDelete",   # Ctrl+Alt+Delete - Task Manager
@@ -415,58 +514,64 @@ DANGEROUS_PREFIXES = {
     "Meta%2BR",                 # Meta+R - Runner (go lenh chay app bat ky)
     "Super_L",                  # phim Super - mo main menu
 }
+want = "false" if hide else "true"
 changed = 0
 for section in cp.sections():
     prefix = section.rsplit(".", 1)[0]
     if prefix in DANGEROUS_PREFIXES and cp.has_option(section, "Enabled"):
-        if hide and cp.get(section, "Enabled") != "false":
-            cp.set(section, "Enabled", "false")
-            changed += 1
-        elif not hide and cp.get(section, "Enabled") != "true":
-            cp.set(section, "Enabled", "true")
+        if cp.get(section, "Enabled") != want:
+            cp.set(section, "Enabled", want)
             changed += 1
 with open(path, "w", encoding="utf-8") as f:
     cp.write(f, space_around_delimiters=False)
-print(f"  -> Da doi Enabled cho {changed} phim tat nguy hiem (lxqt-globalkeyshortcuts).")
+print(f"  -> Da doi Enabled={want} cho {changed} phim tat (lxqt-globalkeyshortcuts).")
 PYEOF
-        else
-            echo "=== [6b/9] GỠ khoá phím tắt thật (chế độ bảo trì) ==="
-            python3 - "$GKS_CONF" 0 <<'PYEOF'
-import sys, configparser
-path, hide = sys.argv[1], sys.argv[2] == "1"
-cp = configparser.ConfigParser(interpolation=None)
-cp.optionxform = str
-cp.read(path, encoding="utf-8")
-DANGEROUS_PREFIXES = {"Control%2BAlt%2BT", "Control%2BAlt%2BDelete", "Meta%2BE", "Meta%2BR", "Super_L"}
-changed = 0
-for section in cp.sections():
-    prefix = section.rsplit(".", 1)[0]
-    if prefix in DANGEROUS_PREFIXES and cp.has_option(section, "Enabled"):
-        if cp.get(section, "Enabled") != "true":
-            cp.set(section, "Enabled", "true")
-            changed += 1
-with open(path, "w", encoding="utf-8") as f:
-    cp.write(f, space_around_delimiters=False)
-print(f"  -> Da bat lai {changed} phim tat.")
-PYEOF
+        # lxqt-globalkeysd chỉ đọc file lúc khởi động — kill để lxqt-session respawn;
+        # nếu sau 0.5s chưa tự respawn thì tự bật lại detached với đầy đủ biến X11/DBus.
+        # LƯU Ý: "lxqt-globalkeysd" dài 16 ký tự trong khi /proc/<pid>/comm cắt còn 15 ký tự
+        # ("lxqt-globalkeys") → "pkill -x lxqt-globalkeysd" / "pgrep -x lxqt-globalkeysd"
+        # luôn trượt (không match). Phải dò prefix '^lxqt-globalkeys' rồi kiểm tra /proc/$p/cmdline.
+        _gks_pids() {
+            local p cmd0
+            for p in $(pgrep -u "$_uid" '^lxqt-globalkeys' 2>/dev/null || true); do
+                cmd0=""
+                IFS= read -r -d '' cmd0 < "/proc/$p/cmdline" 2>/dev/null || true
+                case "$cmd0" in
+                    lxqt-globalkeysd|*/lxqt-globalkeysd) printf '%s\n' "$p" ;;
+                esac
+            done
+        }
+        _old_gks="$(_gks_pids)"
+        if [ -n "$_old_gks" ]; then
+            kill $_old_gks 2>/dev/null || true
         fi
-        # lxqt-globalkeyshortcutsd chỉ đọc file này lúc khởi động — kill để lxqt-session
-        # tự respawn theo autostart (best-effort, không chặn script nếu thất bại; cách
-        # chắc chắn nhất vẫn là đăng nhập lại, đã ghi rõ ở dòng HOÀN THÀNH cuối script).
-        pkill -x lxqt-globalkeyshortcutsd 2>/dev/null || true
-        echo "  → Đã ghi $GKS_CONF (hiệu lực ngay nếu daemon tự respawn, chắc chắn nhất là đăng nhập lại)."
+        sleep 0.5
+        if pgrep -u "$_uid" -x lxqt-session >/dev/null 2>&1 && [ -z "$(_gks_pids)" ]; then
+            _x11_env_init
+            export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-LXQt}"
+            if command -v systemd-run >/dev/null 2>&1 && timeout 2 systemd-run --user --scope --quiet -- true >/dev/null 2>&1; then
+                nohup systemd-run --user --scope --quiet -- lxqt-globalkeysd >/dev/null 2>&1 </dev/null &
+            else
+                setsid nohup lxqt-globalkeysd >/dev/null 2>&1 </dev/null &
+            fi
+            echo "  → Đã khởi động lại lxqt-globalkeysd ngay trong phiên X11 hiện tại."
+        fi
+        echo "  → Đã ghi $GKS_CONF (hiệu lực ngay nếu daemon đã tải lại, chắc chắn nhất là đăng nhập lại)."
         echo "  Backup: $GKS_CONF.bak-*"
     else
-        echo "CẢNH BÁO: không có python3 — bỏ qua khoá phím tắt lxqt-globalkeyshortcuts (Ctrl+Alt+T/Meta+E/Meta+R/Super_L vẫn mở được, đây là lối thoát kiosk thật nguy hiểm nhất)." >&2
+        echo "CẢNH BÁO: không có python3 — bỏ qua khoá/gỡ khoá phím tắt lxqt-globalkeyshortcuts." >&2
     fi
 else
     echo "CẢNH BÁO: không tìm thấy $GKS_CONF hoặc mẫu hệ thống — bỏ qua bước khoá phím tắt thật. Đăng nhập vào LXQt 1 lần rồi chạy lại." >&2
 fi
+fi # [SKIP_LOCKDOWN != 1]
+fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
 # [7/9] Watchdog systemd USER service — CƠ CHẾ Y HỆT bản GNOME (systemd --user không
 # phụ thuộc desktop environment, tái sử dụng nguyên logic).
 WATCHDOG_UNIT_NAME="ipgs-kiosk-app.service"
+if [ "$DEPLOY_SCOPE" != "machine" ]; then
 WATCHDOG_UNIT="$HOME/.config/systemd/user/$WATCHDOG_UNIT_NAME"
 
 if [ "$ENABLE_WATCHDOG" = "1" ]; then
@@ -523,10 +628,16 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────
+fi # [DEPLOY_SCOPE != machine]
 # [8/9] Tường lửa ufw. LUÔN allow OpenSSH TRƯỚC khi enable — nếu quên bước này, bật
 # ufw trên máy chỉ có SSH sẽ tự khoá luôn quyền truy cập từ xa (không có GUI để mở lại
 # nếu kỹ thuật viên đang thao tác qua SSH).
-if [ "$ENABLE_FIREWALL" = "1" ]; then
+# FIX: trước đây 2 dòng if bị đảo thứ tự → bỏ tick Firewall thì KHÔNG ufw disable, còn
+# tick Firewall + "Deploy Config phần mềm" lại chạy nhánh else → ufw disable nhầm.
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+if [ "${SKIP_FIREWALL:-0}" = "1" ]; then
+    echo "=== [8/9] [SKIP] Giữ nguyên cấu hình tường lửa ufw (SKIP_FIREWALL=1) ==="
+elif [ "$ENABLE_FIREWALL" = "1" ]; then
     echo "=== [8/9] Bật tường lửa ufw ==="
     if ! command -v ufw >/dev/null 2>&1; then
         _sudo apt-get install -y -qq ufw 2>&1 || true
@@ -545,6 +656,7 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────
+fi # [DEPLOY_SCOPE != software]
 echo ""
 echo "✓ HOÀN THÀNH. Cần LOG OUT / RESTART để áp dụng đầy đủ (đặc biệt autologin SDDM/LightDM + autostart)."
 echo "  Kiểm tra sau khi restart:"

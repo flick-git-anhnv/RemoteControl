@@ -2,21 +2,40 @@ using System;
 using Renci.SshNet;
 
 class Program {
-    static void Main() {
-        try {
-            using var ssh = new SshClient("192.168.21.16", "kztek", "123456");
-            ssh.Connect();
-            Console.WriteLine("SSH connected");
-            
-            string cmdStr = "ls -la /usr/bin/*kiosk* /usr/local/bin/*kiosk* 2>/dev/null";
-            var cmd = ssh.CreateCommand(cmdStr);
-            var result = cmd.Execute();
-            Console.WriteLine("Output:\n" + result);
-            if (!string.IsNullOrEmpty(cmd.Error)) {
-                Console.WriteLine("Error Output:\n" + cmd.Error);
-            }
-        } catch (Exception ex) {
-            Console.WriteLine("Exception: " + ex.Message);
+    static void Main(string[] args) {
+        const string host = "192.168.21.230";
+        const string user = "kztek";
+        const string pass = "123456";
+
+        using var ssh = new SshClient(host, user, pass);
+        ssh.Connect();
+
+        if (args.Length > 0 && args[0] == "start") {
+            // Khởi chạy monitor chạy ngầm 120s
+            ssh.RunCommand("nohup /tmp/monitor_benchmark.sh >/tmp/monitor.log 2>&1 &");
+            Console.WriteLine("MONITOR_STARTED");
+        } else if (args.Length > 0 && args[0] == "collect") {
+            var ps = ssh.CreateCommand("ps -eo pid,user,%cpu,%mem,vsz,rss,comm | grep -i ZcuAgent").Execute();
+            Console.WriteLine("=== ZCU AGENT PROCESS STATS ===");
+            Console.WriteLine(ps);
+
+            var topFull = ssh.CreateCommand("top -b -n 1 | head -n 12").Execute();
+            Console.WriteLine("=== SYSTEM TOP ===");
+            Console.WriteLine(topFull);
+
+            var meminfo = ssh.CreateCommand("free -m").Execute();
+            Console.WriteLine("=== FREE MEMORY (MB) ===");
+            Console.WriteLine(meminfo);
+
+            var netRecvSend = ssh.CreateCommand("ss -s").Execute();
+            Console.WriteLine("=== SOCKET STATS ===");
+            Console.WriteLine(netRecvSend);
+
+            var perfLogs = ssh.CreateCommand("journalctl --user -u ipgs-remote-agent.service -n 35 --no-pager").Execute();
+            Console.WriteLine("=== RECENT PERF LOGS ===");
+            Console.WriteLine(perfLogs);
+        } else {
+            Console.WriteLine("Usage: dotnet run -- start | collect");
         }
     }
 }

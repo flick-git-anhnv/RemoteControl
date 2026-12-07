@@ -220,6 +220,7 @@ Bước 8  → SENIOR DEVELOPER     : Code phần phức tạp, mentor junior �
 Bước 9  → JUNIOR DEVELOPER     : Code phần CRUD/UI đơn giản theo spec — dùng `/tdd` cho feature mới có test
 Bước 10 → TECH LEAD            : Code review cuối, merge decision
   > **Yêu cầu trước Bước 10:** Senior/Junior Developer PHẢI chạy `/verify-pr` và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ mở review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
+  > **[BẮT BUỘC — Rule R16 (§15.6)]:** Senior/Junior Developer PHẢI kiểm tra toàn bộ test case liên quan đến code vừa sửa, cập nhật test lỗi thời, bổ sung test cho behavior/edge case mới và chạy test liên quan + regression PASS trước khi nộp `/verify-pr` cho Tech Lead review.
   > **[BẮT BUỘC — Document Quality Gate §15.5]:** Senior/Junior Developer PHẢI chạy `/check-docs --workflow WF-FEATURE --strict` và đính kèm kết quả vào mục 6 của VERIFICATION REPORT. Thiếu hoặc lệch pha tài liệu SDLC (>14 ngày) → BLOCK merge.
   > **[CÓ ĐIỀU KIỆN — nếu project đã cài `graphify`, xem §17.6]:** Senior/Junior Developer PHẢI chạy `graphify update --diff` ngay sau khi code xong (trước `/verify-pr`), rồi bổ sung thủ công phần mô tả nghiệp vụ + Confidence labels vào CODE-GRAPH.md.
 Bước 10a → TECH LEAD           : [CÓ ĐIỀU KIỆN — nếu đụng auth/payment/DB schema/dữ liệu nhạy cảm] Chạy skill `security-audit-stride` (OWASP + STRIDE), BLOCK merge nếu Fail nhóm rủi ro cao
@@ -247,7 +248,7 @@ Bước 15 → DEVOPS LEAD          : Approve và deploy production, monitor
 Bước 1 → QA ENGINEER / SENIOR DEV : Reproduce bug, xác định root cause, tạo BUG report — dùng `/diagnosing-bugs` (`.gemini/commands/diagnosing-bugs.md`) khi bug khó reproduce hoặc root cause chưa rõ
 Bước 2 → SENIOR DEVELOPER         : Viết fix, tạo PR với mô tả rõ
 Bước 3 → TECH LEAD                : Review PR, approve hoặc request changes
-  > **Yêu cầu trước Bước 3:** Senior Developer PHẢI chạy `/verify-pr` (bao gồm `/check-docs --workflow WF-BUGFIX --strict`) và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
+  > **Yêu cầu trước Bước 3:** Senior Developer PHẢI chạy `/verify-pr` (bao gồm `/check-docs --workflow WF-BUGFIX --strict` và kiểm tra/cập nhật test case liên quan theo **Rule R16 (§15.6)**) và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
   > **[CÓ ĐIỀU KIỆN — nếu project đã cài `graphify`, xem §17.6]:** Senior Developer PHẢI chạy `graphify update --diff` ngay sau khi fix xong (trước `/verify-pr`), rồi bổ sung thủ công phần mô tả nghiệp vụ + Confidence labels vào CODE-GRAPH.md.
 Bước 3b → UX-UI REFLECTION        : [CÓ ĐIỀU KIỆN — nếu fix có đổi giao diện] Khảo sát app thật / Headless, phản biện trực quan & logic hiển thị, verify bản sửa trước khi QA verify
 Bước 4 → QA ENGINEER              : Verify fix trên staging, regression test
@@ -375,6 +376,7 @@ Bước 3 → QA ENGINEER : Viết test case chi tiết, automation script
 ```
 Bước 1 → SENIOR DEVELOPER : Viết fix khẩn (không quá 2h), tạo PR
 Bước 2 → TECH LEAD        : Review nhanh (không quá 30 phút)
+  > **Yêu cầu trước Bước 2 (Rule R16 — §15.6):** Senior Developer PHẢI kiểm tra & cập nhật test case liên quan đến phần code vừa sửa trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 2b → UX-UI REFLECTION : [CÓ ĐIỀU KIỆN — nếu hotfix đổi giao diện] Phản biện nhanh trên app thật/headless, xác nhận fix trước smoke test
 Bước 3 → QA ENGINEER      : Smoke test tối thiểu (chỉ path bị ảnh hưởng)
 Bước 4 → DEVOPS LEAD      : Approve + deploy production
@@ -396,6 +398,7 @@ Bước 1 → SENIOR DEVELOPER     : Đề xuất phạm vi refactor, tác độ
 Bước 2 → TECH LEAD            : Review đề xuất, approve hoặc điều chỉnh scope
 Bước 3 → SENIOR DEVELOPER     : Thực hiện refactor, đảm bảo test coverage không giảm
 Bước 4 → TECH LEAD            : Code review cuối
+  > **Yêu cầu trước Bước 4 (Rule R16 — §15.6):** Senior Developer PHẢI rà soát, cập nhật & bổ sung test case liên quan và chạy regression PASS trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 4a → TECH LEAD           : [CÓ ĐIỀU KIỆN — nếu refactor đụng auth/payment/DB schema/dữ liệu nhạy cảm] Chạy skill `security-audit-stride` (OWASP + STRIDE), BLOCK merge nếu Fail nhóm rủi ro cao
 Bước 4b → UX-UI REFLECTION    : [CÓ ĐIỀU KIỆN — nếu refactor đổi giao diện] Phản biện tính toàn vẹn UI và logic hiển thị trước regression test
 Bước 5 → QA ENGINEER          : Regression test toàn bộ phần bị ảnh hưởng
@@ -491,6 +494,7 @@ python scripts/md_to_docx_kztek.py docs/tech-design/TDD-x.md --no-pdf
 ```
 Bước 1 → JUNIOR DEVELOPER : Fix nhanh (≤ 1h), tạo PR
 Bước 2 → TECH LEAD        : Review nhanh (≤ 15 phút)
+  > **Yêu cầu trước Bước 2 (Rule R16 — §15.6):** Junior Developer PHẢI kiểm tra & cập nhật test case liên quan đến phần code vừa sửa trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 2b → UX-UI REFLECTION : [CÓ ĐIỀU KIỆN — nếu fix đổi giao diện, thường gặp ở FASTTRACK] Phản biện nhanh UI/style song song QA smoke test
 Bước 3 → QA ENGINEER      : Smoke test tối thiểu
 Bước 4 → DEVOPS ENGINEER  : Deploy (không cần DevOps Lead approve nếu P3)
@@ -1089,6 +1093,20 @@ Trước khi đánh dấu bất kỳ task code nào là hoàn thành, developer 
 
 ---
 
+### 15.6 BẮT BUỘC: Rà soát & Cập nhật Test Case theo Defect Cluster khi sửa code (Rule R16)
+
+> **Quy tắc cứng (R16):** Mọi lần sửa code (thêm tính năng, fix bug, hotfix, refactor, fast-track) BẮT BUỘC phải truy vết và kiểm tra lại toàn bộ test case liên quan theo **Defect Cluster** (`[Trait("Cluster", "Cxx-...")]` trong `docs/testing/TEST-CATALOG.md`, ví dụ `C06-ProvisioningInstall`, `C08-DeviceMgmt`), đồng thời cập nhật/bổ sung test case mới trong cùng một session. **Cấm nộp review/merge khi chưa xác minh và đồng bộ test suite theo cụm Defect Cluster liên quan.**
+
+#### Quy trình bắt buộc
+1. **Truy vết test theo Defect Cluster:** Tra `docs/testing/TEST-CATALOG.md` để xác định các **Defect Cluster** bị tác động (`[Trait("Cluster", "Cxx-...")]`), sau đó tìm toàn bộ test trong project test (VD: `*.Tests`) thuộc cụm đó hoặc gọi trực tiếp/gián tiếp tới class/method/luồng chuẩn bị sửa.
+2. **Đối chiếu, Cập nhật & Gắn Trait Cluster:**
+   - Nếu thay đổi behavior làm assertion cũ không còn phù hợp → cập nhật assertion của test cũ đúng theo spec mới (cấm comment/skip test để né lỗi).
+   - Nếu sửa bug hoặc thêm nhánh xử lý mới (root/non-root, platform branch, edge case) → viết bổ sung test case tái hiện lỗi cũ và khẳng định hành vi mới, bảo đảm class test mang đúng `[Trait("Cluster", "Cxx-...")]` theo quy ước Defect Cluster.
+3. **Xác minh sau edit cuối:** Chạy toàn bộ test theo cụm Defect Cluster liên quan (`--filter "Cluster=Cxx-..."`) và regression suite (`--filter "Status!=KnownDefect"`); đính kèm danh sách test đã check/cập nhật/bổ sung kèm output thật vào PR / `VERIFICATION REPORT` (`/verify-pr`).
+4. **Trách nhiệm review:** Tech Lead kiểm tra tính đầy đủ của test case theo Defect Cluster trong bước code review; phát hiện thiếu test, sai cluster trait hoặc test lạc hậu → `REQUEST CHANGES` ngay.
+
+---
+
 ## 16. BẮT BUỘC: Quản lý Plan File (Tiến độ task)
 
 > **Quy tắc cứng:** Mọi task mới PHẢI có plan (MASTER + step files) được user xác nhận trước khi thực hiện. Khi tiếp tục task, PHẢI đọc MASTER cũ và tiếp tục từ bước chưa làm. KHÔNG được bắt đầu workflow khi chưa có plan.
@@ -1575,3 +1593,12 @@ Agent PHẢI thêm vào phần artifact output:
 | 2026-08-05 | v2.1 | Tách Changelog khỏi `GEMINI.md` §21 sang `docs/CHANGELOG-AGENTS.md` — §21 chỉ giữ 3 entry gần nhất + link | `GEMINI.md` §21, `docs/CHANGELOG-AGENTS.md` (mới) | Giảm chi phí token auto-load mỗi session (GEMINI.md tăng liên tục 999→1522 dòng/25 lần sửa trong ~2 tháng); Changelog hiếm khi cần đọc lại toàn bộ lúc làm việc |
 | 2026-08-04 | v2.0 | Áp dụng 3 đề xuất E1-E3(A) từ nghiên cứu nextlevelbuilder/ui-ux-pro-max-skill (Mode A): cài skill UI UX Pro Max, thêm "Bước 0 — Xác định Design System" cho ui-ux-designer, nhắc tra `.gemini/lessons/avalonia/` trước khi code Avalonia | `.gemini/skills/ui-ux-pro-max/`, `.gemini/agents/ui-ux-designer.md`, `.gemini/agents/senior-developer.md`, `.gemini/commands/pre-coding-check.md` | Chi tiết đầy đủ: xem `docs/CHANGELOG-AGENTS.md` |
 | 2026-08-04 | v1.9 | Áp dụng 6 đề xuất GX-1 đến GX-6 từ nghiên cứu GitNexus (Mode A): blast-radius depth taxonomy, `deps:` field trong PLAN-STEP, skill `/detect-impact`, staleness rule CODE-GRAPH, CONTEXT-HINTS.md, Handoff Payload 3-key | GEMINI.md §3.0 §15.3 §16.4 §16.5 §17.2; `.gemini/templates/`; `.gemini/agents/task-planner.md`; `.gemini/commands/detect-impact.md` | Chi tiết đầy đủ: xem `docs/CHANGELOG-AGENTS.md` |
+
+## Bàn giao bản build sang máy khác (BẮT BUỘC mỗi lần bàn giao)
+Làm đúng checklist `docs/devops/BAN-GIAO.md`. Tóm tắt:
+- **Bản PC điều khiển (CCU):** chỉ 1 lệnh `build-all.bat -Release` (đồng bộ `scripts\` → `CcuUI\Resources\scripts`, xoá sạch + publish ZcuAgent/WinAgent/ArmDrmAgent/CCU, nhúng WinAgent + ArmDrmAgent vào `bin\publish\win-x64\Resources`, tự kiểm tra gói). Thành công khi log có `GOI BAN GIAO:` → chạy `run-tests.bat regression` → bàn giao **nguyên thư mục** `IPGS.RemoteControl.CcuUI\bin\publish\win-x64\` (~350 MB).
+- `build.bat -Release` chỉ để thử nhanh EXE — **KHÔNG dùng bàn giao** (thiếu agent Windows/ARM64). Không chép agent vào thư mục nguồn `CcuUI\Resources\`.
+- Trên máy nhận: xoá bản cũ rồi mới chép (không chép đè), không để thư mục `scripts\`/repo cũ ở thư mục cha, cần .NET 8 Runtime x64.
+- **KHÔNG** bàn giao `%APPDATA%\iPGS\RemoteControl\profiles.json` (mật khẩu/token mã hoá DPAPI theo user máy cũ → sang máy khác thành rỗng).
+- **Bộ cài máy đích Windows:** `scripts\windows-agent\win-setup\build-win-setup.bat` (tự ghi đè `appsettings.json` gốc) → sửa `publish\KztekWinSetup\config.ini` (đổi `SshPassword` mặc định, giới hạn `AllowedClientIPs`; mỗi lần build bị ghi đè về mặc định) → chép nguyên thư mục `KztekWinSetup\` vào USB, chạy `run.bat` trên máy đích.
+- Xác nhận trên máy nhận: log Thiết lập Kiosk có `📁 Bộ script:` trỏ vào `Resources\scripts\...` của chính thư mục app.

@@ -12,7 +12,7 @@
 #   - Tắt popup Software Updater (tránh gián đoạn kiosk khi có bản vá mới)
 #   - Bỏ qua màn hình gnome-initial-setup (hữu ích khi user kiosk vừa tạo mới)
 #   - Autologin GDM cho user kiosk
-#   - Autostart app iPGS fullscreen + unclutter khi vào desktop
+#   - Autostart app iPGS fullscreen khi vào desktop (unclutter do 1-install-software.sh quản lý)
 #
 # BẮT BUỘC chạy SAU khi đã chạy xong 1-install-software.sh (cần unclutter đã
 # cài để autostart unclutter.desktop hoạt động).
@@ -20,7 +20,7 @@
 # Chạy (mặc định bật tất cả):
 #   bash scripts/linux-kiosk/2-configure-system.sh [kiosk_user] [app_exec]
 #
-# Chạy có chọn lọc từng mục (tham số 3-9: 1=bật, 0=bỏ qua, mặc định 1 nếu không truyền):
+# Chạy có chọn lọc từng mục (tham số 3+: 1=áp dụng, 0=HOÀN TÁC về mặc định, mặc định 1 nếu không truyền):
 #   bash scripts/linux-kiosk/2-configure-system.sh <kiosk_user> <app_exec> \
 #        <disable_hotcorner> <disable_dock_icons> <block_sleep> \
 #        <skip_initial_setup> <enable_autologin> <disable_sw_update> <enable_autostart>
@@ -35,7 +35,7 @@
 #   skip_initial_setup  Bỏ qua màn hình gnome-initial-setup
 #   enable_autologin    Autologin GDM cho kiosk_user
 #   disable_sw_update   Tắt popup + auto-download Software Updater
-#   enable_autostart    Autostart app iPGS + unclutter khi vào desktop
+#   enable_autostart    Autostart app iPGS khi vào desktop (1=tạo, 0=xoá)
 #   lock_single_workspace  Khóa còn 1 workspace tĩnh (tham số 10) — chặn triệt để lỗi
 #                       cử chỉ 2/3 ngón trên màn cảm ứng bị Mutter hiểu thành gesture
 #                       chuyển workspace, làm app fullscreen "biến mất" sang workspace
@@ -82,6 +82,9 @@ LOCKDOWN_SHELL="${12:-1}"
 ENABLE_WATCHDOG="${13:-1}"
 ENABLE_FIREWALL="${14:-1}"
 
+# F30: Scope deploy — "machine" (Tab 1), "software" (Tab 2), hoặc "all" (cả 2 tab)
+DEPLOY_SCOPE="${DEPLOY_SCOPE:-all}"
+
 # Helper sudo cho SSH session không có TTY.
 # C# truyền KIOSK_SUDO_PASS qua môi trường; nếu không có thì dùng sudo bình thường
 # (sẽ hỏi password nếu có TTY, hoặc fail nếu không có TTY).
@@ -93,90 +96,91 @@ _sudo() {
     fi
 }
 
-echo "=== [2] Cấu hình hệ thống cho Kiosk iPGS — Ubuntu 22.04 ==="
-echo "  Kiosk user : $KIOSK_USER"
-echo "  App exec   : $APP_EXEC"
-echo "  HotCorner=$DISABLE_HOTCORNER UbuntuDock=$DISABLE_UBUNTU_DOCK DesktopIcons=$DISABLE_DESKTOP_ICONS Sleep=$BLOCK_SLEEP InitialSetup=$SKIP_INITIAL_SETUP Autologin=$ENABLE_AUTOLOGIN SwUpdate=$DISABLE_SW_UPDATE Autostart=$ENABLE_AUTOSTART LockWorkspace=$LOCK_SINGLE_WORKSPACE LockdownShell=$LOCKDOWN_SHELL Watchdog=$ENABLE_WATCHDOG Firewall=$ENABLE_FIREWALL"
-echo ""
+# Bật/tắt extension GNOME Shell bằng cách sửa TRỰC TIẾP 2 key gsettings
+# org.gnome.shell enabled-extensions / disabled-extensions — KHÔNG cần gnome-shell đang
+# chạy (chỉ ghi dconf), nên vẫn đúng khi shell đang bị nạp lại (killall gnome-shell ở
+# cuối 1-install-software.sh) — trước đây `gnome-extensions enable/disable` gọi D-Bus tới
+# shell, shell đang khởi động lại → lệnh fail âm thầm ("bỏ qua") → bỏ tick không có tác
+# dụng. GNOME 40+: uuid nằm trong disabled-extensions THẮNG enabled-extensions, và
+# extension mặc định của session Ubuntu (ubuntu-dock, ding) CHỈ tắt được qua
+# disabled-extensions → phải sửa cả 2 key theo cặp.
+_ext_gsettings_set() {
+    local uuid="$1" want="$2"   # want: on | off
+    python3 - "$uuid" "$want" <<'PYEOF' || true
+import ast, subprocess, sys
+uuid, want = sys.argv[1], sys.argv[2]
+def get(key):
+    try:
+        out = subprocess.run(["gsettings", "get", "org.gnome.shell", key],
+                             capture_output=True, text=True).stdout.strip()
+    except Exception:
+        return None
+    if out.startswith("@as "):
+        out = out[4:]
+    try:
+        v = ast.literal_eval(out)
+        return list(v) if isinstance(v, (list, tuple)) else None
+    except Exception:
+        return None
+def put(key, lst):
+    subprocess.run(["gsettings", "set", "org.gnome.shell", key, str(lst)], capture_output=True)
+en, dis = get("enabled-extensions"), get("disabled-extensions")
+if en is None or dis is None:
+    sys.exit(0)
+if want == "on":
+    if uuid not in en:
+        put("enabled-extensions", en + [uuid])
+    if uuid in dis:
+        put("disabled-extensions", [u for u in dis if u != uuid])
+else:
+    if uuid in en:
+        put("enabled-extensions", [u for u in en if u != uuid])
+    if uuid not in dis:
+        put("disabled-extensions", dis + [uuid])
+PYEOF
+}
 
-if [ "$EUID" -eq 0 ]; then
-    echo "LỖI: đừng chạy script bằng 'sudo bash ...' hay user root." >&2
-    echo "     Chạy trực tiếp: bash scripts/linux-kiosk/2-configure-system.sh" >&2
-    exit 1
-fi
+_force_enable_ext() {
+    local uuid="$1"
+    gnome-extensions enable "$uuid" 2>/dev/null || true
+    _ext_gsettings_set "$uuid" on
+    echo "  → Extension '$uuid' đã ENABLE (có trong enabled-extensions, đã gỡ khỏi disabled-extensions)."
+}
 
-# ─────────────────────────────────────────────────────────────
-# 2 chiều: 1 = tắt/ẩn, 0 = bật/hiện lại như mặc định GNOME
-if [ "$DISABLE_HOTCORNER" = "1" ]; then
-    echo "=== [1/10] Tắt hot corner, notification banner, screensaver/lock ==="
-    # `|| true`: các key này có thể đã bị dconf lock bởi mục [9/9] (F09) — khi đó
-    # gsettings set theo user bị từ chối, nhưng giá trị hệ thống đã đúng rồi.
-    gsettings set org.gnome.desktop.interface enable-hot-corners false 2>/dev/null || true
-    gsettings set org.gnome.desktop.notifications show-banners false
-    gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
-    gsettings set org.gnome.desktop.session idle-delay 0
-else
-    echo "=== [1/10] Bật lại hot corner, notification banner, screensaver/lock (mặc định) ==="
-    gsettings set org.gnome.desktop.interface enable-hot-corners true 2>/dev/null || true
-    gsettings set org.gnome.desktop.notifications show-banners true
-    gsettings set org.gnome.desktop.screensaver lock-enabled true 2>/dev/null || true
-    gsettings set org.gnome.desktop.session idle-delay 300
-fi
+_force_disable_ext() {
+    local uuid="$1"
+    gnome-extensions disable "$uuid" 2>/dev/null || true
+    _ext_gsettings_set "$uuid" off
+    echo "  → Extension '$uuid' đã DISABLE (gỡ khỏi enabled-extensions, thêm vào disabled-extensions)."
+}
 
-# ─────────────────────────────────────────────────────────────
-if [ "$LOCK_SINGLE_WORKSPACE" = "1" ]; then
-    echo "=== [2/10] Khóa còn 1 workspace tĩnh (chặn gesture 2/3 ngón chuyển workspace) ==="
-    gsettings set org.gnome.mutter dynamic-workspaces false 2>/dev/null || true
-    gsettings set org.gnome.desktop.wm.preferences num-workspaces 1 2>/dev/null || true
-    gsettings set org.gnome.shell.overrides workspaces-only-on-primary true 2>/dev/null || true
-else
-    echo "=== [2/10] Bật lại workspace động (mặc định GNOME) ==="
-    gsettings set org.gnome.mutter dynamic-workspaces true 2>/dev/null || true
-    gsettings reset org.gnome.desktop.wm.preferences num-workspaces 2>/dev/null || true
-    gsettings reset org.gnome.shell.overrides workspaces-only-on-primary 2>/dev/null || true
-fi
+# Khai báo sớm các đường dẫn dconf & helper backup để có thể gỡ khoá dconf TRƯỚC TIÊN
+DCONF_PROFILE="/etc/dconf/profile/user"
+DCONF_LOCAL_D="/etc/dconf/db/local.d"
+DCONF_SETTINGS="$DCONF_LOCAL_D/00-kiosk-lockdown"
+DCONF_LOCKS="$DCONF_LOCAL_D/locks/00-kiosk-lockdown"
+BAK_SUFFIX="bak-$(date +%Y%m%d%H%M%S)"
+BACKUP_DIR="/var/backups/kztek-kiosk"          # backup file hệ thống (cần sudo)
+USER_BACKUP_DIR="$HOME/.local/state/kztek-kiosk-backups"  # backup file user-level
+UNLOCK_HELPER="/usr/local/sbin/ipgs-kiosk-unlock"
 
-# ─────────────────────────────────────────────────────────────
-if [ "$DISABLE_UBUNTU_DOCK" = "1" ]; then
-    echo "=== [3a/10] Tắt Ubuntu Dock (ubuntu-dock@ubuntu.com) ==="
-    gnome-extensions disable ubuntu-dock@ubuntu.com 2>/dev/null || echo "  → ubuntu-dock@ubuntu.com không có/đã tắt, bỏ qua."
-else
-    echo "=== [3a/10] Bật lại Ubuntu Dock (ubuntu-dock@ubuntu.com) ==="
-    gnome-extensions enable ubuntu-dock@ubuntu.com 2>/dev/null || echo "  → ubuntu-dock@ubuntu.com không có, bỏ qua."
-fi
+_backup_sys_file() {
+    [ -f "$1" ] || return 0
+    _sudo mkdir -p "$BACKUP_DIR"
+    _sudo cp "$1" "$BACKUP_DIR/$(basename "$(dirname "$1")")-$(basename "$1").$BAK_SUFFIX" || true
+}
 
-# ─────────────────────────────────────────────────────────────
-# [3b/10] Desktop Icons NG (ding@rastersoft.com) — tách riêng khỏi Ubuntu Dock.
-# Mặc định KHÔNG tắt (=0) để icon shortcut app trên desktop click được (F14).
-if [ "$DISABLE_DESKTOP_ICONS" = "1" ]; then
-    echo "=== [3b/10] Tắt Desktop Icons NG (ding@rastersoft.com) ==="
-    gnome-extensions disable ding@rastersoft.com 2>/dev/null || echo "  → ding@rastersoft.com không có/đã tắt, bỏ qua."
-else
-    echo "=== [3b/10] Bật lại Desktop Icons NG (ding@rastersoft.com) ==="
-    gnome-extensions enable ding@rastersoft.com 2>/dev/null || echo "  → ding@rastersoft.com không có, bỏ qua."
-fi
-
-# ─────────────────────────────────────────────────────────────
-if [ "$BLOCK_SLEEP" = "1" ]; then
-    echo "=== [4/10] Chặn suspend/sleep khi cắm điện (tránh màn hình tắt giữa chừng) ==="
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing' 2>/dev/null || true
-else
-    echo "=== [4/10] Bật lại suspend/sleep mặc định ==="
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'suspend'
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'suspend' 2>/dev/null || true
-fi
-
-# ─────────────────────────────────────────────────────────────
-if [ "$SKIP_INITIAL_SETUP" = "1" ]; then
-    echo "=== [5/10] Bỏ qua màn hình gnome-initial-setup (nếu user vừa tạo mới) ==="
-    mkdir -p "$HOME/.config"
-    touch "$HOME/.config/gnome-initial-setup-done"
-    echo "  → Đã đánh dấu gnome-initial-setup-done cho '$KIOSK_USER'."
-else
-    echo "=== [5/10] Bỏ đánh dấu gnome-initial-setup-done (màn hình initial-setup sẽ hiện lại) ==="
-    rm -f "$HOME/.config/gnome-initial-setup-done"
-fi
+_sweep_stray_dconf_backups() {
+    local moved=0 f
+    for f in "$DCONF_SETTINGS".* "$DCONF_LOCKS".* "$DCONF_PROFILE".*; do
+        [ -f "$f" ] || continue
+        _sudo mkdir -p "$BACKUP_DIR"
+        _sudo mv "$f" "$BACKUP_DIR/$(basename "$(dirname "$f")")-$(basename "$f")" || true
+        moved=$((moved+1))
+    done
+    [ "$moved" -gt 0 ] && echo "  → F11: đã chuyển $moved file backup nằm sai chỗ trong dconf db → $BACKUP_DIR"
+    return 0
+}
 
 # ─────────────────────────────────────────────────────────────
 # Giải symlink để lấy đường dẫn tuyệt đối THẬT của binary/script.
@@ -208,6 +212,145 @@ _detect_dm() {
     fi
     echo "$dm"
 }
+
+echo "=== [2] Cấu hình hệ thống cho Kiosk iPGS — Ubuntu 22.04 ==="
+echo "  Deploy Scope: $DEPLOY_SCOPE"
+echo "  Kiosk user  : $KIOSK_USER"
+echo "  App exec    : $APP_EXEC"
+echo "  HotCorner=$DISABLE_HOTCORNER UbuntuDock=$DISABLE_UBUNTU_DOCK DesktopIcons=$DISABLE_DESKTOP_ICONS Sleep=$BLOCK_SLEEP InitialSetup=$SKIP_INITIAL_SETUP Autologin=$ENABLE_AUTOLOGIN SwUpdate=$DISABLE_SW_UPDATE Autostart=$ENABLE_AUTOSTART LockWorkspace=$LOCK_SINGLE_WORKSPACE LockdownShell=$LOCKDOWN_SHELL Watchdog=$ENABLE_WATCHDOG Firewall=$ENABLE_FIREWALL"
+echo ""
+
+if [ "$EUID" -eq 0 ]; then
+    echo "LỖI: đừng chạy script bằng 'sudo bash ...' hay user root." >&2
+    echo "     Chạy trực tiếp: bash scripts/linux-kiosk/2-configure-system.sh" >&2
+    exit 1
+fi
+
+# ─────────────────────────────────────────────────────────────
+# TẠM GỠ KHOÁ DCONF TRƯỚC TIÊN — MỌI lần deploy Config máy tính, bất kể ô "Khoá lối thoát".
+# Key đang bị dconf lock thì các lệnh gsettings set ở [1/10] & [2/10] (enable-hot-corners,
+# dynamic-workspaces...) bị chặn NGẦM → trước đây bỏ tick "Tắt hot corner"/"Khóa 1
+# workspace" mà vẫn giữ tick "Khoá lối thoát" thì KHÔNG có tác dụng gì. Gỡ trước, áp cấu
+# hình theo đúng các ô đang chọn, rồi mục [9/10] khoá lại (nếu đang tick).
+#
+# AN TOÀN: nếu script DỪNG GIỮA CHỪNG (vd AUTOLOGIN-FAILED → exit 1 do sai mật khẩu sudo)
+# trước khi tới [9/10] mà "Khoá lối thoát" đang tick → trap EXIT chép lại đúng file khoá
+# cũ, không để kiosk bị bỏ ngỏ (bản trước chỉ gỡ khoá khi bỏ tick nên không gặp rủi ro này).
+LOCK_RESTORE_DIR=""
+LOCKDOWN_REAPPLIED=0
+_restore_lockdown_on_failure() {
+    local rc=$?
+    if [ "$rc" != "0" ] && [ "$LOCKDOWN_SHELL" = "1" ] && [ "$LOCKDOWN_REAPPLIED" != "1" ] && \
+       [ -n "$LOCK_RESTORE_DIR" ] && [ -d "$LOCK_RESTORE_DIR" ]; then
+        echo "CẢNH BÁO: deploy dừng giữa chừng (exit $rc) — khôi phục khoá dconf cũ để kiosk không bị bỏ ngỏ." >&2
+        _sudo mkdir -p "$DCONF_LOCAL_D/locks" || true
+        [ -f "$LOCK_RESTORE_DIR/settings" ] && { _sudo cp "$LOCK_RESTORE_DIR/settings" "$DCONF_SETTINGS" || true; }
+        [ -f "$LOCK_RESTORE_DIR/locks" ]    && { _sudo cp "$LOCK_RESTORE_DIR/locks" "$DCONF_LOCKS" || true; }
+        _sudo dconf update || true
+    fi
+    [ -n "$LOCK_RESTORE_DIR" ] && rm -rf "$LOCK_RESTORE_DIR"
+    return 0
+}
+trap _restore_lockdown_on_failure EXIT
+
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+    if [ -f "$DCONF_SETTINGS" ] || [ -f "$DCONF_LOCKS" ]; then
+        echo "=== [0/10] Tạm gỡ khóa dconf hệ thống trước khi áp dụng cấu hình ==="
+        LOCK_RESTORE_DIR="$(mktemp -d)"
+        [ -f "$DCONF_SETTINGS" ] && cp "$DCONF_SETTINGS" "$LOCK_RESTORE_DIR/settings"
+        [ -f "$DCONF_LOCKS" ]    && cp "$DCONF_LOCKS"    "$LOCK_RESTORE_DIR/locks"
+        _backup_sys_file "$DCONF_SETTINGS"
+        _backup_sys_file "$DCONF_LOCKS"
+        _sudo rm -f "$DCONF_SETTINGS" "$DCONF_LOCKS"
+        _sweep_stray_dconf_backups
+        _sudo dconf update
+        if [ "$LOCKDOWN_SHELL" = "0" ]; then
+            # Reset các phím tắt và overlay-key về mặc định để mở được Activities
+            gsettings reset org.gnome.mutter overlay-key 2>/dev/null || true
+            gsettings reset org.gnome.shell.keybindings toggle-overview 2>/dev/null || true
+            gsettings reset org.gnome.shell.keybindings toggle-application-view 2>/dev/null || true
+        fi
+        echo "  → Đã gỡ dconf lockdown. Các thiết lập gsettings bên dưới sẽ có hiệu lực ngay."
+    fi
+fi
+
+# ─────────────────────────────────────────────────────────────
+# 2 chiều: 1 = tắt/ẩn, 0 = bật/hiện lại như mặc định GNOME
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+if [ "$DISABLE_HOTCORNER" = "1" ]; then
+    echo "=== [1/10] Tắt hot corner, notification banner, screensaver/lock ==="
+    # `|| true`: các key này có thể đã bị dconf lock bởi mục [9/9] (F09) — khi đó
+    # gsettings set theo user bị từ chối, nhưng giá trị hệ thống đã đúng rồi.
+    gsettings set org.gnome.desktop.interface enable-hot-corners false 2>/dev/null || true
+    gsettings set org.gnome.desktop.notifications show-banners false
+    gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
+    gsettings set org.gnome.desktop.session idle-delay 0
+else
+    echo "=== [1/10] Bật lại hot corner, notification banner, screensaver/lock (mặc định) ==="
+    gsettings set org.gnome.desktop.interface enable-hot-corners true 2>/dev/null || true
+    gsettings set org.gnome.desktop.notifications show-banners true
+    gsettings set org.gnome.desktop.screensaver lock-enabled true 2>/dev/null || true
+    gsettings set org.gnome.desktop.session idle-delay 300
+    # Đảm bảo phím Super và Overview hoạt động lại
+    gsettings reset org.gnome.mutter overlay-key 2>/dev/null || true
+    gsettings reset org.gnome.shell.keybindings toggle-overview 2>/dev/null || true
+    gsettings reset org.gnome.shell.keybindings toggle-application-view 2>/dev/null || true
+fi
+
+# ─────────────────────────────────────────────────────────────
+if [ "$LOCK_SINGLE_WORKSPACE" = "1" ]; then
+    echo "=== [2/10] Khóa còn 1 workspace tĩnh (chặn gesture 2/3 ngón chuyển workspace) ==="
+    gsettings set org.gnome.mutter dynamic-workspaces false 2>/dev/null || true
+    gsettings set org.gnome.desktop.wm.preferences num-workspaces 1 2>/dev/null || true
+    gsettings set org.gnome.shell.overrides workspaces-only-on-primary true 2>/dev/null || true
+else
+    echo "=== [2/10] Bật lại workspace động (mặc định GNOME) ==="
+    gsettings set org.gnome.mutter dynamic-workspaces true 2>/dev/null || true
+    gsettings reset org.gnome.desktop.wm.preferences num-workspaces 2>/dev/null || true
+    gsettings reset org.gnome.shell.overrides workspaces-only-on-primary 2>/dev/null || true
+fi
+
+# ─────────────────────────────────────────────────────────────
+if [ "$DISABLE_UBUNTU_DOCK" = "1" ]; then
+    echo "=== [3a/10] Tắt Ubuntu Dock (ubuntu-dock@ubuntu.com) ==="
+    _force_disable_ext ubuntu-dock@ubuntu.com
+else
+    echo "=== [3a/10] Bật lại Ubuntu Dock (ubuntu-dock@ubuntu.com) ==="
+    _force_enable_ext ubuntu-dock@ubuntu.com
+fi
+
+# ─────────────────────────────────────────────────────────────
+# [3b/10] Desktop Icons NG (ding@rastersoft.com) — tách riêng khỏi Ubuntu Dock.
+# Mặc định KHÔNG tắt (=0) để icon shortcut app trên desktop click được (F14).
+if [ "$DISABLE_DESKTOP_ICONS" = "1" ]; then
+    echo "=== [3b/10] Tắt Desktop Icons NG (ding@rastersoft.com) ==="
+    _force_disable_ext ding@rastersoft.com
+else
+    echo "=== [3b/10] Bật lại Desktop Icons NG (ding@rastersoft.com) ==="
+    _force_enable_ext ding@rastersoft.com
+fi
+
+# ─────────────────────────────────────────────────────────────
+if [ "$BLOCK_SLEEP" = "1" ]; then
+    echo "=== [4/10] Chặn suspend/sleep khi cắm điện (tránh màn hình tắt giữa chừng) ==="
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing' 2>/dev/null || true
+else
+    echo "=== [4/10] Bật lại suspend/sleep mặc định ==="
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'suspend'
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'suspend' 2>/dev/null || true
+fi
+
+# ─────────────────────────────────────────────────────────────
+if [ "$SKIP_INITIAL_SETUP" = "1" ]; then
+    echo "=== [5/10] Bỏ qua màn hình gnome-initial-setup (nếu user vừa tạo mới) ==="
+    mkdir -p "$HOME/.config"
+    touch "$HOME/.config/gnome-initial-setup-done"
+    echo "  → Đã đánh dấu gnome-initial-setup-done cho '$KIOSK_USER'."
+else
+    echo "=== [5/10] Bỏ đánh dấu gnome-initial-setup-done (màn hình initial-setup sẽ hiện lại) ==="
+    rm -f "$HOME/.config/gnome-initial-setup-done"
+fi
 
 if [ "$ENABLE_AUTOLOGIN" = "1" ]; then
     DM_NAME="$(_detect_dm)"
@@ -290,8 +433,10 @@ else
         *)       echo "CẢNH BÁO: không xác định được display manager — bỏ qua tắt autologin." >&2 ;;
     esac
 fi
+fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
+if [ "$DEPLOY_SCOPE" != "machine" ]; then
 if [ "$DISABLE_SW_UPDATE" = "1" ]; then
     echo "=== [7/10] Tắt popup Software Updater ==="
     mkdir -p "$HOME/.config/autostart"
@@ -306,7 +451,16 @@ EOF
     fi
     gsettings set org.gnome.software download-updates false 2>/dev/null || true
 else
-    echo "=== [7/10] Bỏ qua (không chọn) ==="
+    echo "=== [7/10] Bật lại Software Updater (mặc định) ==="
+    # Chỉ xoá override do chính script này tạo (nội dung Hidden=true).
+    if [ -f "$HOME/.config/autostart/update-notifier.desktop" ] && \
+       grep -qx 'Hidden=true' "$HOME/.config/autostart/update-notifier.desktop"; then
+        rm -f "$HOME/.config/autostart/update-notifier.desktop"
+        echo "  → Đã xoá override ẩn update-notifier (popup cập nhật hiện lại từ lần đăng nhập kế tiếp)."
+    else
+        echo "  → Không có override ẩn update-notifier — giữ nguyên."
+    fi
+    gsettings reset org.gnome.software download-updates 2>/dev/null || true
 fi
 
 # ─────────────────────────────────────────────────────────────
@@ -315,12 +469,14 @@ fi
 # chạy 2 instance khi lần này bật watchdog. Ma trận trạng thái sau deploy (luôn nhất
 # quán với cấu hình VỪA chọn, bất kể lần deploy trước):
 #
-#   Watchdog | Autostart | ipgs-kiosk.desktop (app) | ipgs-kiosk-app.service | unclutter.desktop
-#   ---------|-----------|--------------------------|------------------------|------------------
-#      1     |   1/0     | XÓA (service quản lý app)| cài + enable (mục [10])| theo Autostart
-#      0     |    1      | TẠO                      | gỡ (mục [10])          | tạo
-#      0     |    0      | XÓA (2 chiều)            | gỡ (mục [10])          | xóa (2 chiều)
-echo "=== [8/10] Autostart app iPGS + unclutter + desktop icon khi vào desktop (Autostart=$ENABLE_AUTOSTART, Watchdog=$ENABLE_WATCHDOG) ==="
+#   Watchdog | Autostart | ipgs-kiosk.desktop (app) | ipgs-kiosk-app.service
+#   ---------|-----------|--------------------------|------------------------
+#      1     |   1/0     | XÓA (service quản lý app)| cài + enable (mục [10])
+#      0     |    1      | TẠO                      | gỡ (mục [10])
+#      0     |    0      | XÓA (2 chiều)            | gỡ (mục [10])
+# unclutter.desktop KHÔNG còn do mục này quản lý — thuộc ô "Cài unclutter" (tab Config
+# máy tính, 1-install-software.sh), tránh 2 ô cùng tạo/xoá 1 file và đá nhau.
+echo "=== [8/10] Autostart app iPGS + desktop icon khi vào desktop (Autostart=$ENABLE_AUTOSTART, Watchdog=$ENABLE_WATCHDOG) ==="
 mkdir -p "$HOME/.config/autostart"
 
 if [ "$ENABLE_WATCHDOG" = "1" ]; then
@@ -342,25 +498,6 @@ else
     # 2 chiều: bỏ tick Autostart (và không watchdog) = app không tự chạy nữa.
     rm -f "$HOME/.config/autostart/ipgs-kiosk.desktop"
     echo "  → Autostart + Watchdog đều TẮT: đã xóa autostart .desktop của app (nếu có)."
-fi
-
-# unclutter độc lập với watchdog — theo đúng ô Autostart (2 chiều).
-if [ "$ENABLE_AUTOSTART" = "1" ]; then
-    if command -v unclutter >/dev/null 2>&1; then
-        cat > "$HOME/.config/autostart/unclutter.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Unclutter
-Exec=unclutter -idle 1
-X-GNOME-Autostart-enabled=true
-EOF
-        echo "  → Đã tạo $HOME/.config/autostart/unclutter.desktop"
-    else
-        echo "CẢNH BÁO: chưa thấy lệnh 'unclutter' — chạy 1-install-software.sh trước khi chạy script này." >&2
-    fi
-else
-    rm -f "$HOME/.config/autostart/unclutter.desktop"
-    echo "  → Autostart TẮT: đã xóa unclutter.desktop (nếu có)."
 fi
 
 # ─────────────────────────────────────────────────────────────
@@ -517,6 +654,7 @@ if [ "$_f15_any" = "0" ]; then
 else
     echo "  → F15-a kết quả: trusted=$_F15_TRUSTED icon, cảnh báo=$_F15_WARN."
 fi
+fi # [DEPLOY_SCOPE != machine]
 
 # ─────────────────────────────────────────────────────────────
 # [9/9] F09 — Khoá lối thoát kiosk bằng dconf system-wide + LOCK.
@@ -550,39 +688,8 @@ fi
 # gỡ file chính → đường gỡ khoá bảo trì bị hỏng. Vì vậy: backup PHẢI ghi ra ngoài cây
 # /etc/dconf/db/ (dùng $BACKUP_DIR dưới đây), và mọi thao tác gỡ khoá phải dọn cả
 # file 00-kiosk-lockdown* còn sót rồi XÁC MINH bằng gsettings writable.
-DCONF_PROFILE="/etc/dconf/profile/user"
-DCONF_LOCAL_D="/etc/dconf/db/local.d"
-DCONF_SETTINGS="$DCONF_LOCAL_D/00-kiosk-lockdown"
-DCONF_LOCKS="$DCONF_LOCAL_D/locks/00-kiosk-lockdown"
-BAK_SUFFIX="bak-$(date +%Y%m%d%H%M%S)"
-BACKUP_DIR="/var/backups/kztek-kiosk"          # backup file hệ thống (cần sudo)
-USER_BACKUP_DIR="$HOME/.local/state/kztek-kiosk-backups"  # backup file user-level
-UNLOCK_HELPER="/usr/local/sbin/ipgs-kiosk-unlock"
 
-# F11: backup 1 file hệ thống ra $BACKUP_DIR (KHÔNG bao giờ để cạnh file gốc trong
-# thư mục mà dconf/GDM quét). Tên đích có thêm tên thư mục cha để tránh trùng
-# basename (settings và locks cùng tên 00-kiosk-lockdown).
-_backup_sys_file() {
-    [ -f "$1" ] || return 0
-    _sudo mkdir -p "$BACKUP_DIR"
-    _sudo cp "$1" "$BACKUP_DIR/$(basename "$(dirname "$1")")-$(basename "$1").$BAK_SUFFIX" || true
-}
-
-# F11: dọn mọi file rác 00-kiosk-lockdown.* / user.* (backup của bản script cũ) đang
-# nằm SAI CHỖ trong local.d/ + locks/ + profile/ — chuyển sang $BACKUP_DIR. Chỉ đụng
-# file có prefix của mình, KHÔNG đụng config khác (VD 01-* của quản trị viên).
-_sweep_stray_dconf_backups() {
-    local moved=0 f
-    for f in "$DCONF_SETTINGS".* "$DCONF_LOCKS".* "$DCONF_PROFILE".*; do
-        [ -f "$f" ] || continue
-        _sudo mkdir -p "$BACKUP_DIR"
-        _sudo mv "$f" "$BACKUP_DIR/$(basename "$(dirname "$f")")-$(basename "$f")" || true
-        moved=$((moved+1))
-    done
-    [ "$moved" -gt 0 ] && echo "  → F11: đã chuyển $moved file backup nằm sai chỗ trong dconf db → $BACKUP_DIR"
-    return 0
-}
-
+if [ "$DEPLOY_SCOPE" != "software" ]; then
 if [ "$LOCKDOWN_SHELL" = "1" ]; then
     echo "=== [9/10] Khoá lối thoát kiosk (dconf system-wide + lock) ==="
 
@@ -597,17 +704,16 @@ system-db:local
 EOF
 
     # 2) Giá trị hệ thống.
-    cat > "$TMP_D/settings" <<'EOF'
+    # Key thuộc ô KHÁC (hot corner/screensaver lock → ô "Tắt hot corner"; workspace → ô
+    # "Khóa 1 workspace") CHỈ bị khoá cứng khi ô đó đang tick — trước đây luôn khoá cứng
+    # nên bỏ tick 2 ô đó (mà vẫn tick "Khoá lối thoát") bị dconf lock đè lại, không có tác dụng.
+    LD_MUTTER_WS=""
+    if [ "$LOCK_SINGLE_WORKSPACE" = "1" ]; then LD_MUTTER_WS="dynamic-workspaces=false"; fi
+    cat > "$TMP_D/settings" <<EOF
 # Sinh bởi 2-configure-system.sh (F09) — KHÔNG sửa tay; gỡ = xóa file + dconf update
 [org/gnome/mutter]
 overlay-key=''
-dynamic-workspaces=false
-
-[org/gnome/desktop/wm/preferences]
-num-workspaces=1
-
-[org/gnome/desktop/interface]
-enable-hot-corners=false
+$LD_MUTTER_WS
 
 [org/gnome/shell/keybindings]
 toggle-overview=@as []
@@ -660,17 +766,17 @@ disable-user-switching=true
 disable-lock-screen=true
 disable-printing=true
 disable-print-setup=true
-
-[org/gnome/desktop/screensaver]
-lock-enabled=false
 EOF
+    if [ "$LOCK_SINGLE_WORKSPACE" = "1" ]; then
+        printf '\n[org/gnome/desktop/wm/preferences]\nnum-workspaces=1\n' >> "$TMP_D/settings"
+    fi
+    if [ "$DISABLE_HOTCORNER" = "1" ]; then
+        printf '\n[org/gnome/desktop/interface]\nenable-hot-corners=false\n\n[org/gnome/desktop/screensaver]\nlock-enabled=false\n' >> "$TMP_D/settings"
+    fi
 
     # 3) LOCKS — phần quan trọng nhất: thiếu lock thì user vẫn set ngược lại được.
     cat > "$TMP_D/locks" <<'EOF'
 /org/gnome/mutter/overlay-key
-/org/gnome/mutter/dynamic-workspaces
-/org/gnome/desktop/wm/preferences/num-workspaces
-/org/gnome/desktop/interface/enable-hot-corners
 /org/gnome/shell/keybindings/toggle-overview
 /org/gnome/shell/keybindings/toggle-application-view
 /org/gnome/shell/keybindings/toggle-message-tray
@@ -715,8 +821,13 @@ EOF
 /org/gnome/desktop/lockdown/disable-lock-screen
 /org/gnome/desktop/lockdown/disable-printing
 /org/gnome/desktop/lockdown/disable-print-setup
-/org/gnome/desktop/screensaver/lock-enabled
 EOF
+    if [ "$LOCK_SINGLE_WORKSPACE" = "1" ]; then
+        printf '/org/gnome/mutter/dynamic-workspaces\n/org/gnome/desktop/wm/preferences/num-workspaces\n' >> "$TMP_D/locks"
+    fi
+    if [ "$DISABLE_HOTCORNER" = "1" ]; then
+        printf '/org/gnome/desktop/interface/enable-hot-corners\n/org/gnome/desktop/screensaver/lock-enabled\n' >> "$TMP_D/locks"
+    fi
 
     # Backup file cũ (nếu có) rồi cài đặt — F11: backup ra $BACKUP_DIR, TUYỆT ĐỐI
     # không đặt trong local.d/locks/profile (dconf update nạp mọi file trong đó).
@@ -782,6 +893,7 @@ HELPER_EOF
         echo "LOCKDOWN-FAILED: không ghi được dconf DB hệ thống (kiểm tra sudo password)." >&2
         exit 1
     fi
+    LOCKDOWN_REAPPLIED=1
     # F11: xác nhận không còn file rác trong db sau khi cài (sweep phải sạch).
     STRAY_LEFT="$(find "$DCONF_LOCAL_D" -maxdepth 2 -type f -name '00-kiosk-lockdown.*' 2>/dev/null | wc -l)"
     if [ "$STRAY_LEFT" != "0" ]; then
@@ -817,9 +929,10 @@ else
         fi
     else
         _sweep_stray_dconf_backups
-        echo "  → Chưa từng khoá (không có $DCONF_SETTINGS) — bỏ qua."
+        echo "  → Không còn khoá dconf (đã gỡ ở bước [0/10] hoặc chưa từng khoá)."
     fi
 fi
+fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
 # [10] F10 — Watchdog systemd USER service: tự khởi động lại app kiosk khi bị
@@ -846,6 +959,7 @@ fi
 WATCHDOG_UNIT_NAME="ipgs-kiosk-app.service"
 WATCHDOG_UNIT="$HOME/.config/systemd/user/$WATCHDOG_UNIT_NAME"
 
+if [ "$DEPLOY_SCOPE" != "machine" ]; then
 if [ "$ENABLE_WATCHDOG" = "1" ]; then
     echo "=== [10/10] Watchdog systemd: tự khởi động lại app kiosk khi đóng/crash ==="
     mkdir -p "$HOME/.config/systemd/user"
@@ -922,12 +1036,14 @@ else
         echo "  → Chưa từng cài watchdog — bỏ qua."
     fi
 fi
+fi # [DEPLOY_SCOPE != machine]
 
 # ─────────────────────────────────────────────────────────────
 # [11/11] Tường lửa ufw (F27). LUÔN allow OpenSSH TRƯỚC khi enable — nếu quên bước
 # này, bật ufw trên máy chỉ có SSH sẽ tự khoá luôn quyền truy cập từ xa (không có GUI
 # để mở lại nếu kỹ thuật viên đang thao tác qua SSH). Đã verify thứ tự này an toàn
 # trên máy Lubuntu thật (SSH vẫn sống sau khi enable) — dùng chung logic cho GNOME.
+if [ "$DEPLOY_SCOPE" != "software" ]; then
 if [ "$ENABLE_FIREWALL" = "1" ]; then
     echo "=== [11/11] Bật tường lửa ufw ==="
     if ! command -v ufw >/dev/null 2>&1; then
@@ -945,9 +1061,19 @@ else
     echo "=== [11/11] Tắt tường lửa ufw (giữ nguyên rule, chỉ ufw disable) ==="
     command -v ufw >/dev/null 2>&1 && _sudo ufw disable 2>&1 || echo "  → Chưa cài ufw — bỏ qua."
 fi
+fi # [DEPLOY_SCOPE != software]
 
 # ─────────────────────────────────────────────────────────────
 echo ""
+# Nạp lại GNOME Shell trên X11 để áp dụng thay đổi giao diện/activities ngay lập tức (không cần restart máy)
+if [ "$DEPLOY_SCOPE" != "software" ]; then
+    if pgrep -u "$USER" -f '^/usr/bin/gnome-shell' >/dev/null 2>&1; then
+        echo "  → Đang nạp lại GNOME Shell trên X11 để áp dụng cấu hình desktop/activities ngay..."
+        killall -9 gnome-shell 2>/dev/null || true
+        sleep 1
+    fi
+fi
+
 echo "✓ HOÀN THÀNH. Cần LOG OUT / RESTART để áp dụng đầy đủ (đặc biệt autologin GDM + autostart)."
 echo "  Kiểm tra sau khi restart:"
 echo "    - Máy tự vào thẳng user '$KIOSK_USER' không cần đăng nhập"

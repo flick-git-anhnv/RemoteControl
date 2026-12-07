@@ -195,6 +195,14 @@ DevOps Engineer (Deploy thẳng lên môi trường đích)
 4. **Cơ chế khắc phục tức thì:** Khi tài liệu bị thiếu, Agent phụ trách dùng cờ `--fix` để khởi tạo từ template trong `.gemini/templates/` và bổ sung nội dung thực tế ngay trong cùng session.
 5. **Thẩm định độc lập 5 trục (Two-Eyes Review):** Mọi tài liệu SDLC mới tạo hoặc chỉnh sửa (đặc biệt là User Manual, SRS, HLD, LLD, Deployment Guide) PHẢI qua thẩm định độc lập của Documentation Reviewer theo 5 trục (Độ chính xác kỹ thuật, Template chuẩn, Định dạng/chính tả, Ảnh chụp app thật/Avalonia Headless, và Xuất bản DOCX/PDF R1). Documentation Reviewer có toàn quyền VETO/BLOCK release nếu còn tồn tại lỗi Critical hoặc thiếu ảnh chụp thực tế.
 
+### 5.3. QUY TẮC ĐỒNG BỘ & CẬP NHẬT TEST CASE KHI SỬA CODE (Rule R16)
+
+1. **Bắt buộc xác định Defect Cluster & rà soát test hiện có:** Trước và ngay sau khi sửa mã nguồn (trong `WF-FEATURE`, `WF-BUGFIX`, `WF-HOTFIX`, `WF-REFACTOR`, `WF-FASTTRACK`), Developer PHẢI xác định **Defect Cluster** bị tác động (`[Trait("Cluster", "Cxx-...")]`, tra `docs/testing/TEST-CATALOG.md`, ví dụ `C06-ProvisioningInstall`, `C08-DeviceMgmt`) và tìm toàn bộ test case (unit, integration, E2E) liên quan đến class/method/luồng vừa chạm tới.
+2. **Cập nhật test lỗi thời & Bổ sung test mới theo Defect Cluster:**
+   - Nếu hành vi thay đổi có chủ đích làm test cũ lỗi thời → cập nhật test cũ khớp hành vi mới (cấm xóa/skip test chỉ để cho qua build).
+   - Nếu vá bug hoặc thêm nhánh xử lý/edge case mới mà chưa có test bao phủ → PHẢI bổ sung test case mới tái hiện và khóa chặt hành vi đúng ngay trong cùng session, đồng thời gắn đúng `[Trait("Cluster", "Cxx-...")]` ở cấp class theo quy ước Defect Cluster (`docs/testing/TEST-CATALOG.md`).
+3. **Bằng chứng thực thi theo Defect Cluster & Quyền chặn (Two-Eyes Gate):** Developer PHẢI chạy toàn bộ test theo cụm Defect Cluster liên quan (`--filter "Cluster=Cxx-..."`) + regression (`Status!=KnownDefect`) đạt 100% PASS sau chỉnh sửa cuối và đính kèm kết quả vào PR / VERIFICATION REPORT (`/verify-pr`). Tech Lead và QA Lead PHẢI từ chối review/merge/sign-off nếu phát hiện sửa code mà bỏ sót kiểm tra cụm Defect Cluster hoặc chưa cập nhật/bổ sung test case tương ứng.
+
 ---
 
 ## 6. QUY TẮC ESCALATION (Khi nào leo thang)

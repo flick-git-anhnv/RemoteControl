@@ -1,91 +1,424 @@
 <Window Icon="avares://IPGS.RemoteControl.CcuUI/Assets/icon.png" xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:IPGS.RemoteControl.CcuUI.Controls"
         xmlns:kz="clr-namespace:KztekComponentAvalonia.Controls;assembly=KztekComponentAvalonia"
         xmlns:views="clr-namespace:IPGS.RemoteControl.CcuUI.Views"
         x:Class="IPGS.RemoteControl.CcuUI.Views.MultiRemoteWindow"
-        Title="Remote Control — Multi-Remote Dashboard (Nhiều máy cùng lúc)"
+        Title="Remote nhiều máy cùng lúc"
         Width="1280" Height="800"
+        MinWidth="960" MinHeight="600"
+        WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         CanResize="True"
-        Background="#1E1E2E">
+        Background="{DynamicResource kz.brush.navy.950}">
+
+  <Window.Styles>
+    <!-- Override KzButton default .kz-btn-primary so inactive vs active mode buttons are distinct on dark navy.900 toolbar -->
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary">
+      <Setter Property="Background" Value="#262052" />
+      <Setter Property="Foreground" Value="#E2E8F0" />
+      <Setter Property="BorderBrush" Value="#3F3585" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-btn-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#342C6E" />
+      <Setter Property="BorderBrush" Value="#5B4DC7" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-primary">
+      <Setter Property="Background" Value="{DynamicResource kz.brush.cta}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.cta}" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource kz.brush.cta.hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource kz.brush.cta.hover}" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary">
+      <Setter Property="Background" Value="#2B1A2C" />
+      <Setter Property="Foreground" Value="#FCA5A5" />
+      <Setter Property="BorderBrush" Value="#6B2B3F" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="#FEE2E2" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzButton#PART_BtnCloseAll.kz-btn-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#4C1D2E" />
+      <Setter Property="BorderBrush" Value="#EF4444" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+    <Style Selector="Border#PART_TopToolbar kz|KzTextBox.grid-dim">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Sidebar filter pills -->
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary">
+      <Setter Property="Background" Value="#111328" />
+      <Setter Property="Foreground" Value="#CBD5E1" />
+      <Setter Property="BorderBrush" Value="#2D265C" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-btn-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#231E4D" />
+      <Setter Property="BorderBrush" Value="#4A3F8C" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-primary">
+      <Setter Property="Background" Value="#2E2663" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="#5B4DC7" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-primary:pointerover">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border#PART_MachineSidebar kz|KzButton.kz-primary:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#3B317D" />
+      <Setter Property="BorderBrush" Value="#7062DB" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    </Style>
+
+    <!-- Dark TabItem theme (AppTheme.axaml & FluentTheme set Light-theme dark text on TabItem:pointerover / :selected) -->
+    <Style Selector="TabControl#PART_TabControl TabItem">
+      <Setter Property="Background" Value="#1E1A3D" />
+      <Setter Property="Foreground" Value="#CBD5E1" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="CornerRadius" Value="6,6,0,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="#CBD5E1" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:pointerover">
+      <Setter Property="Background" Value="#2A2454" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:selected">
+      <Setter Property="Background" Value="#31286B" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="TabControl#PART_TabControl TabItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+
+    <!-- Cell header & Tab close icon buttons (R14 center alignment + dark hover) -->
+    <Style Selector="Button.cell-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.cell-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#26FFFFFF" />
+    </Style>
+    <Style Selector="Button.cell-zoom">
+      <Setter Property="Foreground" Value="#CBD5E1" />
+    </Style>
+    <Style Selector="Button.cell-zoom:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.cell-retry">
+      <Setter Property="Foreground" Value="#F59E0B" />
+    </Style>
+    <Style Selector="Button.cell-retry:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="#FBBF24" />
+    </Style>
+    <Style Selector="Button.cell-close">
+      <Setter Property="Foreground" Value="#FF6B6B" />
+    </Style>
+    <Style Selector="Button.cell-close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#33EF4444" />
+      <Setter Property="TextElement.Foreground" Value="#FCA5A5" />
+    </Style>
+
+    <!-- Sidebar action buttons (avoid FluentTheme Light hover gray-out) -->
+    <Style Selector="Button.sidebar-action">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-connect">
+      <Setter Property="Background" Value="#2563EB" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-connect:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1D4ED8" />
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-retry">
+      <Setter Property="Background" Value="#D97706" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-retry:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#B45309" />
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-stop">
+      <Setter Property="Background" Value="#DC2626" />
+    </Style>
+    <Style Selector="Button.sidebar-btn-stop:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#B91C1C" />
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+  </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
 
     <!-- ── Top Header Toolbar Bar ────────────────────────────────────────── -->
-    <Border Grid.Row="0" Background="#251C53" Padding="16,10" BorderBrush="#3B2D7B" BorderThickness="0,0,0,1">
+    <Border x:Name="PART_TopToolbar"
+            Grid.Row="0"
+            Background="{DynamicResource kz.brush.navy.900}"
+            Padding="14,9"
+            BorderBrush="#3B2D7B"
+            BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        
+
         <!-- Title & Subtitle -->
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <TextBlock Text="🖥️ Multi-Remote Dashboard"
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="Remote nhiều máy"
                      Foreground="White"
                      FontSize="16"
                      FontWeight="Bold"
                      VerticalAlignment="Center"/>
           <Border Background="#3D2E7C" CornerRadius="12" Padding="10,3" VerticalAlignment="Center">
             <TextBlock x:Name="PART_SessionCountText"
-                       Text="0 phiên đang kết nối"
+                       Text="0 máy"
                        Foreground="#E0D7FF"
                        FontSize="11"
-                       FontWeight="SemiBold"/>
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"/>
           </Border>
         </StackPanel>
 
-        <!-- View Mode Switcher (Grid Presets, Custom R x C, Multi-Tab) -->
+        <!-- View Mode Switcher (Auto, Grid Presets, Custom R x C, Multi-Tab) -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock Text="Chế độ xem:" Foreground="#D1C4E9" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"/>
-          
-          <kz:KzButton x:Name="PART_BtnGrid2x2" Content="Lưới 2x2" KzSize="Sm" Classes="kz-primary" />
-          <kz:KzButton x:Name="PART_BtnGrid3x3" Content="Lưới 3x3" KzSize="Sm" />
-          
+          <TextBlock Text="Chế độ xem:"
+                     Foreground="{DynamicResource app.brush.header.sub}"
+                     FontSize="12"
+                     VerticalAlignment="Center"
+                     Margin="0,0,4,0"/>
+
+          <kz:KzButton x:Name="PART_BtnGridAuto"
+                       Content="Tự động"
+                       KzSize="Sm"
+                       Classes="kz-primary"
+                       ToolTip.Tip="Tự động chia lưới tối ưu theo số máy đang mở" />
+          <kz:KzButton x:Name="PART_BtnGrid2x2"
+                       Content="Lưới 2x2"
+                       KzSize="Sm"
+                       ToolTip.Tip="Chia lưới cố định 2 hàng × 2 cột" />
+          <kz:KzButton x:Name="PART_BtnGrid3x3"
+                       Content="Lưới 3x3"
+                       KzSize="Sm"
+                       ToolTip.Tip="Chia lưới cố định 3 hàng × 3 cột" />
+
           <!-- Custom Grid Dimension Input (Rows x Cols) -->
           <Border Background="#332766" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <TextBlock Text="Lưới:" Foreground="#E0D7FF" FontSize="11" VerticalAlignment="Center"/>
-              <kz:KzTextBox x:Name="PART_RowsInput" Text="2" Width="36" KzSize="Sm" />
+              <kz:KzTextBox x:Name="PART_RowsInput" Text="1" Width="36" KzSize="Sm" Classes="grid-dim"
+                            ToolTip.Tip="Số hàng lưới tùy chỉnh (nhấn Enter để áp dụng)" />
               <TextBlock Text="x" Foreground="#E0D7FF" FontSize="11" VerticalAlignment="Center"/>
-              <kz:KzTextBox x:Name="PART_ColsInput" Text="2" Width="36" KzSize="Sm" />
-              <kz:KzButton x:Name="PART_BtnApplyCustomGrid" Content="Áp dụng" KzSize="Sm" />
+              <kz:KzTextBox x:Name="PART_ColsInput" Text="1" Width="36" KzSize="Sm" Classes="grid-dim"
+                            ToolTip.Tip="Số cột lưới tùy chỉnh (nhấn Enter để áp dụng)" />
+              <kz:KzButton x:Name="PART_BtnApplyCustomGrid" Content="Áp dụng" KzSize="Sm"
+                           ToolTip.Tip="Áp dụng kích thước lưới Hàng × Cột tùy chỉnh" />
             </StackPanel>
           </Border>
 
-          <kz:KzButton x:Name="PART_BtnTabView" Content="Thẻ Tab" KzSize="Sm" />
+          <kz:KzButton x:Name="PART_BtnTabView"
+                       Content="Thẻ Tab"
+                       KzSize="Sm"
+                       ToolTip.Tip="Hiển thị từng máy dưới dạng thẻ Tab toàn khung" />
         </StackPanel>
 
         <!-- Action Controls -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <kz:KzButton x:Name="PART_BtnAddSession" Content="+ Thêm máy" KzSize="Sm" />
-          <kz:KzButton x:Name="PART_BtnCloseAll"    Content="❌ Ngắt tất cả" KzSize="Sm" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <kz:KzButton x:Name="PART_BtnToggleSidebar"
+                       Content="◧ Danh sách máy"
+                       KzSize="Sm"
+                       Classes="kz-primary"
+                       ToolTip.Tip="Ẩn/hiện danh sách máy bên phải (Ctrl+B)" />
+          <kz:KzButton x:Name="PART_BtnFullscreen"
+                       Content="⛶ Toàn màn hình"
+                       KzSize="Sm"
+                       ToolTip.Tip="Bật/tắt chế độ toàn màn hình không viền (F11)" />
+          <kz:KzButton x:Name="PART_BtnAddSession"
+                       Content="+ Thêm máy"
+                       KzSize="Sm"
+                       ToolTip.Tip="Chọn thêm máy từ danh sách đã lưu" />
+          <kz:KzButton x:Name="PART_BtnCloseAll"
+                       Content="Ngắt tất cả"
+                       KzSize="Sm"
+                       ToolTip.Tip="Đóng toàn bộ phiên remote đang mở" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- ── Main View Area (Grid vs Tab) ─────────────────────────────────── -->
-    <Grid Grid.Row="1" x:Name="PART_MainContainer">
+    <!-- ── Main View Area (Grid/Tab + Collapsible Right Sidebar) ─────────── -->
+    <Grid Grid.Row="1" x:Name="PART_MainContainer" ColumnDefinitions="*,Auto">
 
-      <!-- GRID VIEW PANEL -->
-      <ScrollViewer x:Name="PART_GridScrollViewer" IsVisible="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <UniformGrid x:Name="PART_UniformGrid" Rows="2" Columns="2" Margin="8" />
-      </ScrollViewer>
+      <!-- Left: Remote Sessions Viewport -->
+      <Grid Grid.Column="0">
 
-      <!-- TAB VIEW PANEL -->
-      <TabControl x:Name="PART_TabControl" IsVisible="False" Margin="4">
-        <!-- Dynamic TabItems populated in code-behind -->
-      </TabControl>
+        <!-- GRID VIEW PANEL -->
+        <ScrollViewer x:Name="PART_GridScrollViewer"
+                      IsVisible="True"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Disabled">
+          <UniformGrid x:Name="PART_UniformGrid" Rows="1" Columns="1" Margin="8" />
+        </ScrollViewer>
 
-      <!-- EMPTY STATE -->
-      <StackPanel x:Name="PART_EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsVisible="False">
-        <TextBlock Text="💻" FontSize="56" HorizontalAlignment="Center"/>
-        <TextBlock Text="Chưa có máy tính nào trong phiên Remote Multi-Dashboard"
-                   Foreground="#A6ADC8" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-        <TextBlock Text="Nhấn '+ Thêm máy' để chọn các máy Máy khách cần theo dõi song song."
-                   Foreground="#7F849C" FontSize="13" HorizontalAlignment="Center"/>
-      </StackPanel>
+        <!-- TAB VIEW PANEL -->
+        <TabControl x:Name="PART_TabControl" IsVisible="False" Margin="4">
+          <!-- Dynamic TabItems populated in code-behind -->
+        </TabControl>
+
+        <!-- EMPTY STATE -->
+        <StackPanel x:Name="PART_EmptyState"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="12"
+                    IsVisible="False">
+          <controls:LucideIcon Data="{StaticResource ic.monitor}" Width="50" Height="50" HorizontalAlignment="Center"/>
+          <TextBlock Text="Chưa có máy nào trong cửa sổ Remote nhiều máy"
+                     Foreground="#A6ADC8" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+          <TextBlock Text="Chọn máy ở danh sách bên phải (▶ Remote) hoặc nhấn '+ Thêm máy'."
+                     Foreground="#7F849C" FontSize="13" HorizontalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- FULLSCREEN EXIT HINT -->
+        <Border x:Name="PART_FullscreenHint"
+                IsVisible="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,10,0,0"
+                Padding="14,6"
+                CornerRadius="18"
+                Background="#CC1E1E2E"
+                BorderBrush="#45475A"
+                BorderThickness="1"
+                ZIndex="50">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="Đang ở chế độ toàn màn hình — Nhấn F11 hoặc Esc để thoát"
+                       Foreground="#E2E8F0"
+                       FontSize="12"
+                       VerticalAlignment="Center"/>
+            <Button x:Name="PART_BtnExitFullscreen"
+                    Content="✕ Thoát"
+                    Padding="10,4"
+                    Background="#3B2D7B"
+                    Foreground="White"
+                    FontSize="11"
+                    CornerRadius="10"
+                    Cursor="Hand"
+                    Focusable="False"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    VerticalAlignment="Center"
+                    ToolTip.Tip="Thoát toàn màn hình (F11 hoặc Esc)" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Right: Collapsible Machine List Sidebar -->
+      <Border x:Name="PART_MachineSidebar"
+              Grid.Column="1"
+              Width="310"
+              IsVisible="True"
+              Background="#161622"
+              BorderBrush="#313244"
+              BorderThickness="1,0,0,0">
+        <Grid RowDefinitions="Auto,Auto,*">
+
+          <!-- Sidebar Header + Search -->
+          <StackPanel Grid.Row="0" Spacing="8" Margin="12,12,12,8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0"
+                         Text="Danh sách máy"
+                         Foreground="White"
+                         FontSize="14"
+                         FontWeight="Bold"
+                         VerticalAlignment="Center"/>
+              <Border Grid.Column="1"
+                      Background="#2B2B3D"
+                      CornerRadius="10"
+                      Padding="8,2"
+                      VerticalAlignment="Center">
+                <TextBlock x:Name="PART_SidebarCountText"
+                           Text="0 máy"
+                           Foreground="#CBD5E1"
+                           FontSize="11"
+                           VerticalAlignment="Center"/>
+              </Border>
+            </Grid>
+
+            <kz:KzTextBox x:Name="PART_SidebarSearch"
+                          PlaceholderText="Tìm theo tên hoặc IP…"
+                          KzSize="Sm" />
+          </StackPanel>
+
+          <!-- Sidebar Status Filters -->
+          <UniformGrid Grid.Row="1" Columns="3" Margin="12,0,12,8">
+            <kz:KzButton x:Name="PART_FilterAll"
+                         Content="Tất cả"
+                         KzSize="Sm"
+                         Classes="kz-primary"
+                         Margin="0,0,3,0"
+                         HorizontalAlignment="Stretch"
+                         ToolTip.Tip="Hiển thị toàn bộ danh sách máy" />
+            <kz:KzButton x:Name="PART_FilterActive"
+                         Content="Đang remote"
+                         KzSize="Sm"
+                         Margin="2,0,2,0"
+                         HorizontalAlignment="Stretch"
+                         ToolTip.Tip="Chỉ hiển thị máy đang có phiên remote" />
+            <kz:KzButton x:Name="PART_FilterIdle"
+                         Content="Chưa remote"
+                         KzSize="Sm"
+                         Margin="3,0,0,0"
+                         HorizontalAlignment="Stretch"
+                         ToolTip.Tip="Chỉ hiển thị máy chưa mở remote" />
+          </UniformGrid>
+
+          <!-- Sidebar Machine Cards -->
+          <ScrollViewer Grid.Row="2"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="PART_SidebarList" Spacing="8" Margin="12,2,12,12" />
+          </ScrollViewer>
+
+        </Grid>
+      </Border>
 
     </Grid>
 
   </Grid>
 </Window>
-
-
-

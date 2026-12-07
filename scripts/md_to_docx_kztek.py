@@ -286,7 +286,7 @@ def convert_md_to_docx(md_path: Path, output_path: Path, logo_path: str | None):
             return
 
         # Lọc bỏ dòng phân cách |---|---|
-        data_rows = [r for r in table_rows if not re.match(r"^\|[\s\-|:]+\|$", r[0] if r else "")]
+        data_rows = [r for r in table_rows if not (r and all(re.fullmatch(r"\s*:?-+:?\s*", c) for c in r))]  # cells đã tách theo "|"
 
         if not data_rows:
             in_table = False
@@ -584,7 +584,18 @@ def convert_md_to_docx(md_path: Path, output_path: Path, logo_path: str | None):
                     pPr.append(pBdr)
 
                     run = p.add_run()
-                    run.add_picture(abs_path, width=Inches(5.8))
+                    max_w, max_h = 5.8, 6.5
+                    try:
+                        from PIL import Image as PilImage
+                        with PilImage.open(abs_path) as pil_im:
+                            pw, ph = pil_im.size
+                        if pw > 0 and ph > 0:
+                            scale = min(max_w / pw, max_h / ph)
+                            run.add_picture(abs_path, width=Inches(pw * scale), height=Inches(ph * scale))
+                        else:
+                            run.add_picture(abs_path, width=Inches(max_w))
+                    except Exception:
+                        run.add_picture(abs_path, width=Inches(max_w))
 
                     # Caption: dòng nghiêng ngay dưới ảnh, màu navy nhạt
                     if alt:

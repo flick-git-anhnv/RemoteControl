@@ -17,6 +17,12 @@ public interface IComputerProfileStore
     /// <summary>Xóa máy tính khỏi danh sách theo ID.</summary>
     bool Delete(string id);
 
+    /// <summary>Xóa nhiều máy (xóa hàng loạt), ghi file một lần. Trả về số máy đã xóa.</summary>
+    int DeleteMany(IEnumerable<string> ids);
+
+    /// <summary>Sau khi gỡ Remote Agent: xóa token + vân tay TLS, giữ IP/SSH để cài lại.</summary>
+    bool MarkAgentRemoved(string id);
+
     /// <summary>
     /// Ghi nhận lịch sử kết nối tới host:port. 
     /// Nếu đã có trong danh sách thì cập nhật LastConnectedAt, nếu chưa có thì tạo mới profile.

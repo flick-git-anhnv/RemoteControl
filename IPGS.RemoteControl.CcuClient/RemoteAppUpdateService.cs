@@ -164,7 +164,7 @@ namespace IPGS.RemoteControl.CcuClient
         private static SshClient Connect(RemoteAppUpdateOptions o)
         {
             ShellQuote.ValidateUsername(o.Username, nameof(o.Username));
-            var ssh = new SshClient(o.Host, o.SshPort > 0 ? o.SshPort : 22, o.Username, o.Password);
+            var ssh = SshClientFactory.CreateSsh(o.Host, o.SshPort > 0 ? o.SshPort : 22, o.Username, o.Password);
             ssh.Connect();
             if (!ssh.IsConnected) throw new Exception("Không thể mở kết nối SSH tới máy đích.");
             return ssh;
@@ -228,7 +228,7 @@ namespace IPGS.RemoteControl.CcuClient
             string remoteTar = string.Empty;
             string tarArg = string.Empty;
 
-            using (var sftp = new SftpClient(o.Host, o.SshPort > 0 ? o.SshPort : 22, o.Username, o.Password))
+            using (var sftp = SshClientFactory.CreateSftp(o.Host, o.SshPort > 0 ? o.SshPort : 22, o.Username, o.Password))
             {
                 sftp.Connect();
                 using (var ms = new MemoryStream(new UTF8Encoding(false).GetBytes(Script.Replace("\r\n", "\n"))))

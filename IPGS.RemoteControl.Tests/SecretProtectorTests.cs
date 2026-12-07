@@ -3,6 +3,7 @@ using Xunit;
 
 namespace IPGS.RemoteControl.Tests;
 
+[Trait("Cluster", "C02-AuthSecurity")]
 public class SecretProtectorTests
 {
     [Theory]

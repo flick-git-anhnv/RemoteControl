@@ -15,12 +15,15 @@ namespace IPGS.RemoteControl.ZcuAgent.Net;
 /// </summary>
 internal sealed class ClientSession
 {
+    private readonly string            _sessionId;
     private readonly TcpClient         _tcp;
     private readonly string            _remoteIp;
-    private readonly IScreenCapturer   _capturer;
-    private readonly IFrameEncoder     _encoder;
+    private readonly IScreenCaptureBroadcaster _broadcaster;
     private readonly IMouseInjector    _injector;
     private readonly IKeyboardInjector _keyboard;
+    private readonly IClipboardService _clipboard;
+    private readonly IMonitorProvider  _monitorProvider;
+    private readonly IDesktopPlatformService _platform;
     private readonly AuthManager       _auth;
     private readonly AgentOptions      _options;
     private readonly ILogger           _logger;
@@ -51,13 +54,25 @@ internal sealed class ClientSession
     private volatile MonitorInfo? _monitor;
     private FileTransferHandler? _files;
     private List<MonitorInfo> _monitors = [];
+
+    /// <summary>Phiên này đã bật chế độ riêng tư → khi phiên kết thúc phải tắt, không để màn hình máy đích đen mãi.</summary>
+    private bool _privacyOwned;
     private byte[] _cropBuffer = [];
     private readonly byte[] _frameHeaderBuffer = new byte[MessageCodec.HeaderSize + MessageCodec.FrameMetadataHeaderSize];
 
-    /// <summary>Adaptive FPS: sàn FPS/chất lượng, và ngưỡng ghi 1 frame bị coi là chậm (ms).</summary>
-    private const int MinAdaptiveFps     = 5;
-    private const int MinAdaptiveQuality = 40;
-    private const int SlowWriteMs        = 120;
+    /// <summary>
+    /// Màn hình tĩnh (SkipUnchangedFrames): vẫn gửi 1 khung làm mới sau mỗi khoảng này để CCU/recorder
+    /// không bao giờ bị "đứng hình" quá lâu nếu có gì đó lệch.
+    /// </summary>
+    private const int StaticRefreshMs = 2_000;
+
+    /// <summary>
+    /// Sau <see cref="IdleStreakThreshold"/> khung liên tiếp không đổi thì chỉ chụp thưa lại mỗi
+    /// <see cref="IdlePollMs"/> ms (thay vì theo trần FPS) — bản thân XShmGetImage cũng tốn CPU.
+    /// Độ trễ tối đa khi màn hình bắt đầu đổi trở lại ≈ IdlePollMs.
+    /// </summary>
+    private const int IdlePollMs          = 100;
+    private const int IdleStreakThreshold = 5;
 
     /// <summary>
     /// Hash nội dung clipboard ZCU lần gần nhất đã biết (CCU vừa set, hoặc poll vừa gửi đi).
@@ -94,17 +109,22 @@ internal sealed class ClientSession
     private const int InjectWarnMs = 2_000;
 
     public ClientSession(
+        string sessionId,
         TcpClient tcp, string remoteIp,
-        IScreenCapturer capturer, IFrameEncoder encoder,
+        IScreenCaptureBroadcaster broadcaster,
         IMouseInjector injector, IKeyboardInjector keyboard,
+        IClipboardService clipboard, IMonitorProvider monitorProvider, IDesktopPlatformService platform,
         AuthManager auth, IOptions<AgentOptions> options, ILogger logger)
     {
+        _sessionId = sessionId;
         _tcp      = tcp;
         _remoteIp = remoteIp;
-        _capturer = capturer;
-        _encoder  = encoder;
+        _broadcaster = broadcaster;
         _injector = injector;
         _keyboard = keyboard;
+        _clipboard = clipboard;
+        _monitorProvider = monitorProvider;
+        _platform = platform;
         _auth     = auth;
         _options  = options.Value;
         _logger   = logger;
@@ -125,10 +145,10 @@ internal sealed class ClientSession
             await DoAuthAsync(ct);
             _logger.LogInformation("Session {IP}: streaming started", _remoteIp);
             Interlocked.Exchange(ref _lastPongTicks, Environment.TickCount64);
-            _files = new FileTransferHandler(_options, _logger, WriteAsync);
+            _files = new FileTransferHandler(_options, _logger, _clipboard, WriteAsync);
 
             using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var captureTask  = RunCaptureSendLoopAsync(sessionCts.Token);
+            var sendTask     = RunBroadcastSendLoopAsync(sessionCts.Token);
             var receiveTask  = RunReceiveLoopAsync(sessionCts.Token);
             // Heartbeat timeout runs in its OWN task (audit L3): if the check lived in the
             // capture loop it could never fire while that loop is blocked in WriteAsync on
@@ -141,10 +161,10 @@ internal sealed class ClientSession
             var clipboardTask = RunClipboardWatchLoopAsync(sessionCts.Token);
 
             // Stop everything when any loop ends
-            await Task.WhenAny(captureTask, receiveTask, watchdogTask, inputTask, clipboardTask);
+            await Task.WhenAny(sendTask, receiveTask, watchdogTask, inputTask, clipboardTask);
             await sessionCts.CancelAsync();
             _inputQueue.Writer.TryComplete();
-            await Task.WhenAll(captureTask, receiveTask, watchdogTask, inputTask, clipboardTask);
+            await Task.WhenAll(sendTask, receiveTask, watchdogTask, inputTask, clipboardTask);
         }
         catch (OperationCanceledException) { /* normal shutdown */ }
         catch (EndOfStreamException ex)
@@ -161,6 +181,12 @@ internal sealed class ClientSession
         }
         finally
         {
+            if (_privacyOwned)
+            {
+                try { await _platform.SetPrivacyModeAsync(false, CancellationToken.None); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Session {IP}: không tắt được chế độ riêng tư", _remoteIp); }
+            }
+
             // Release any stuck keys before closing so the ZCU desktop does not
             // see permanently-pressed modifiers (Shift, Ctrl, Alt, …). TDD §17.4.
             _keyboard.ReleaseAllKeys();
@@ -223,12 +249,13 @@ internal sealed class ClientSession
         // payload: u8 version + u16 nameLen + utf8 name — just accept any v1
         _logger.LogDebug("Session {IP}: HELLO received", _remoteIp);
 
-        var screenSize = _capturer.ScreenSize;
+        var screenSize = _broadcaster.ScreenSize;
         // F02: bump 1.0 → 1.1 khi đã hỗ trợ nhóm tính năng Enterprise (SysInfo/Privacy/
         // Chat/Clipboard). Client so sánh chuỗi này để cảnh báo agent phiên bản cũ
         // (agent 1.0 bỏ qua các message đó âm thầm — protocol v1 không có ACK).
+        // 1.3: chế độ riêng tư che màn hình thật + báo lại trạng thái (PrivacyMode S→C).
         var ackPayload = MessageCodec.EncodeHelloAck(
-            (uint)screenSize.Width, (uint)screenSize.Height, "ZcuAgent/1.2");
+            (uint)screenSize.Width, (uint)screenSize.Height, $"{_platform.AgentName}/1.3");
         await WriteAsync(MessageType.HelloAck, ackPayload, hsCt);
     }
 
@@ -257,113 +284,64 @@ internal sealed class ClientSession
         await WriteAsync(MessageType.AuthOk, Array.Empty<byte>(), authCt);
     }
 
-    // ── Capture + send loop (producer) ────────────────────────────────────
+    // ── Broadcast send loop (consumer) ────────────────────────────────────
 
-    private async Task RunCaptureSendLoopAsync(CancellationToken ct)
+    private async Task RunBroadcastSendLoopAsync(CancellationToken ct)
     {
-        var frameId       = 0L;
-        // Adaptive FPS/quality: TargetFps/JpegQuality là TRẦN. Khi ghi frame chậm (TCP backpressure =
-        // mạng nghẽn hoặc CCU xử lý không kịp) hạ FPS + chất lượng; ổn định một lúc thì tăng lại.
-        var maxFps      = Math.Max(1, _options.TargetFps);
-        var minFps      = Math.Min(maxFps, MinAdaptiveFps);
-        var curFps      = (double)maxFps;
-        var curQuality  = _options.JpegQuality;
-        var minQuality  = Math.Min(curQuality, MinAdaptiveQuality);
-        var badStreak   = 0;
-        var goodStreak  = 0;
-        var consecutiveSlowWrites = 0;
-        var frameInterval = 1000 / Math.Max(1, _options.TargetFps);
-        var sw            = Stopwatch.StartNew();
-        var nextPing      = Environment.TickCount64 + RemoteControlConstants.PingIntervalMs;
+        var reader = _broadcaster.Subscribe(_sessionId);
+        var nextPing = Environment.TickCount64 + RemoteControlConstants.PingIntervalMs;
+        var stats = new StreamStats(Environment.TickCount64);
+        var perfIntervalMs = Math.Max(0, _options.PerfLogIntervalSec) * 1000L;
+        var nextPerfLog = Environment.TickCount64 + perfIntervalMs;
+
+        _logger.LogInformation("Session {SessionId} ({IP}): broadcast stream started", _sessionId, _remoteIp);
 
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                sw.Restart();
-
-                // PING keepalive (TDD §7). The PONG-timeout check deliberately does NOT
-                // live here — see RunHeartbeatWatchdogAsync (audit L3): this loop can be
-                // blocked inside WriteAsync by a slow reader, so a timeout check placed
-                // here would never fire exactly when it is needed.
                 var now = Environment.TickCount64;
                 if (now >= nextPing)
                 {
-                    await WriteAsync(MessageType.Ping,
-                        MessageCodec.EncodePingPong((ulong)now), ct);
+                    await WriteAsync(MessageType.Ping, MessageCodec.EncodePingPong((ulong)now), ct);
                     nextPing = now + RemoteControlConstants.PingIntervalMs;
                 }
 
-                // Capture frame
-                var frame = _capturer.Capture();
-                if (frame is not null) frame = CropToMonitor(frame);
-                if (frame is not null)
+                BroadcastFrame frame;
+                using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                waitCts.CancelAfter(RemoteControlConstants.PingIntervalMs);
+
+                try
                 {
-                    // NOTE: jpeg is backed by the encoder's reused buffer (audit Q3) —
-                    // consumed synchronously below, before the next EncodeJpeg call.
-                    var jpeg = _encoder.EncodeJpeg(frame, curQuality);
-                    if (jpeg.Length > 0 && jpeg.Length <= _options.MaxFrameBytes)
-                    {
-                        var tsMs = (uint)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() & 0xFFFF_FFFF);
-                        var writeStart = Stopwatch.GetTimestamp();
-                        // Zero-Allocation Streaming (F-ROUND7-1): Stream trực tiếp qua WriteFrameJpegDirectAsync
-                        await WriteFrameJpegDirectAsync(frameId++, tsMs, frame.Width, frame.Height, jpeg, ct);
-                        var writeMs = Stopwatch.GetElapsedTime(writeStart).TotalMilliseconds;
-
-                        // Chống trễ tích lũy (F-ROUND7-3): Ghi nhận backpressure nếu ghi frame chậm hơn 1.5 chu kỳ
-                        if (writeMs > frameInterval * 1.5)
-                        {
-                            consecutiveSlowWrites++;
-                        }
-                        else
-                        {
-                            consecutiveSlowWrites = 0;
-                        }
-
-                        if (_options.AdaptiveQuality)
-                        {
-                            if (writeMs > SlowWriteMs) { badStreak++; goodStreak = 0; }
-                            else if (writeMs < SlowWriteMs / 4) { goodStreak++; badStreak = 0; }
-
-                            if (badStreak >= 3)
-                            {
-                                curFps     = Math.Max(minFps, curFps * 0.75);
-                                curQuality = Math.Max(minQuality, curQuality - 10);
-                                badStreak  = 0;
-                                _logger.LogDebug("Session {IP}: nghẽn (write {Ms:F0}ms) → {Fps:F1}fps, q={Q}",
-                                    _remoteIp, writeMs, curFps, curQuality);
-                            }
-                            else if (goodStreak >= 30)
-                            {
-                                curFps     = Math.Min(maxFps, curFps + 1);
-                                curQuality = Math.Min(_options.JpegQuality, curQuality + 5);
-                                goodStreak = 0;
-                            }
-                            frameInterval = (int)(1000 / curFps);
-                        }
-                    }
-                    else if (jpeg.Length > _options.MaxFrameBytes)
-                    {
-                        _logger.LogWarning("Frame {Id} JPEG {Len} B exceeds MaxFrameBytes — dropped",
-                            frameId, jpeg.Length);
-                    }
+                    frame = await reader.ReadAsync(waitCts.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // Timeout (màn hình tĩnh) -> lặp tiếp để kiểm tra Ping keepalive
+                    continue;
                 }
 
-                // Throttle to target FPS & Congestion Relief (F-ROUND7-3)
-                var elapsed = (int)sw.ElapsedMilliseconds;
-                var sleep   = frameInterval - elapsed;
-                if (sleep > 0)
+                var t0 = Stopwatch.GetTimestamp();
+                await WriteFrameJpegDirectAsync(frame.FrameId, frame.TimestampMs, frame.Width, frame.Height, frame.JpegData, ct);
+                var writeMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+
+                stats.RecordSent(0, 0, 0, writeMs, frame.JpegData.Length);
+
+                if (perfIntervalMs > 0 && Environment.TickCount64 >= nextPerfLog)
                 {
-                    await Task.Delay(sleep, ct);
-                }
-                else if (consecutiveSlowWrites > 0)
-                {
-                    // Mạng nghẽn kéo dài: yield để nhường CPU giải phóng buffer socket TCP
-                    await Task.Yield();
+                    var s = stats.TakeSnapshot(Environment.TickCount64);
+                    nextPerfLog = Environment.TickCount64 + perfIntervalMs;
+                    _logger.LogInformation(
+                        "Perf {IP}: gửi {Sent:F1}fps | ghi {WrAvg:F1}/{WrP95:F1}ms | {Kb:F0}KB/frame, {Kbps:F0}kbps",
+                        _remoteIp, s.SentFps, s.Write.AvgMs, s.Write.P95Ms, s.AvgJpegKb, s.BitrateKbps);
                 }
             }
         }
         catch (OperationCanceledException) { /* expected */ }
+        finally
+        {
+            _broadcaster.Unsubscribe(_sessionId);
+        }
     }
 
     // ── Multi-monitor helpers ─────────────────────────────────────────────
@@ -391,9 +369,20 @@ internal sealed class ClientSession
         var need = rowBytes * m.H;
         if (_cropBuffer.Length < need) _cropBuffer = new byte[need];
 
-        for (var row = 0; row < m.H; row++)
-            Buffer.BlockCopy(frame.PixelData, (m.Y + row) * frame.BytesPerRow + m.X * 4,
-                             _cropBuffer, row * rowBytes, rowBytes);
+        if (frame.PixelPtr != IntPtr.Zero)
+        {
+            for (var row = 0; row < m.H; row++)
+            {
+                var srcPtr = IntPtr.Add(frame.PixelPtr, (m.Y + row) * frame.BytesPerRow + m.X * 4);
+                System.Runtime.InteropServices.Marshal.Copy(srcPtr, _cropBuffer, row * rowBytes, rowBytes);
+            }
+        }
+        else
+        {
+            for (var row = 0; row < m.H; row++)
+                Buffer.BlockCopy(frame.PixelData, (m.Y + row) * frame.BytesPerRow + m.X * 4,
+                                 _cropBuffer, row * rowBytes, rowBytes);
+        }
 
         return new CapturedFrame
         {
@@ -459,7 +448,7 @@ internal sealed class ClientSession
                         // Read ScreenSize ONCE into a local (audit L9): the property is
                         // republished atomically by the capture thread on resolution change;
                         // two separate reads could observe new-W paired with old-H.
-                        var screen = _capturer.ScreenSize;
+                        var screen = _broadcaster.ScreenSize;
                         int offX = 0, offY = 0, areaW = screen.Width, areaH = screen.Height;
                         if (_monitor is { } sel) { offX = sel.X; offY = sel.Y; areaW = sel.W; areaH = sel.H; }
                         var sx = offX + Math.Clamp(bx, 0, areaW - 1);
@@ -514,7 +503,7 @@ internal sealed class ClientSession
                         break;
 
                     case MessageType.MonitorListReq:
-                        _monitors = await MonitorLister.ListAsync(ct);
+                        _monitors = await _monitorProvider.ListAsync(ct);
                         await WriteAsync(MessageType.MonitorList,
                             MessageCodec.EncodeStringMessage(MonitorsToJson(_monitors)), ct);
                         break;
@@ -547,7 +536,7 @@ internal sealed class ClientSession
                         // Agent is a Linux/X11 service (Program.cs enforces X11) — the old
                         // Win32NT "msg" branch was dead code and has been removed (audit Q2).
                         if (_options.EnableDesktopIntegration)
-                            await ShowChatNotificationAsync(chatMsg, ct);
+                            await _platform.ShowChatNotificationAsync(chatMsg, ct);
                         break;
 
                     case MessageType.ClipboardData:
@@ -562,7 +551,7 @@ internal sealed class ClientSession
                         if (_options.EnableDesktopIntegration)
                         {
                             Volatile.Write(ref _lastClipboardHash, clipData.GetHashCode());
-                            await SetClipboardAsync(clipData, ct);
+                            await _clipboard.SetTextAsync(clipData, ct);
                         }
                         break;
 
@@ -572,15 +561,18 @@ internal sealed class ClientSession
                         break;
 
                     case MessageType.PrivacyMode:
-                        var privacyEnabled = MessageCodec.DecodeBooleanMessage(payload);
-                        _logger.LogWarning("PRIVACY MODE: {State}", privacyEnabled ? "ON" : "OFF");
-                        // In a real prod env, this would use X11 APIs to map a black window on top 
-                        // and grab pointer/keyboard exclusively. For now, just log.
+                        var privacyWanted = MessageCodec.DecodeBooleanMessage(payload);
+                        var privacyActual = await _platform.SetPrivacyModeAsync(privacyWanted, ct);
+                        _privacyOwned = privacyActual;
+                        _logger.LogWarning("Session {IP}: PRIVACY MODE yêu cầu {Want} → thực tế {Actual}",
+                            _remoteIp, privacyWanted ? "ON" : "OFF", privacyActual ? "ON" : "OFF");
+                        // Báo lại trạng thái thật để CCU cập nhật nút (không che được thì nút tự bỏ chọn).
+                        await WriteAsync(MessageType.PrivacyMode, MessageCodec.EncodeBooleanMessage(privacyActual), ct);
                         break;
 
                     case MessageType.SysInfoReq:
                         _logger.LogInformation("SysInfoReq received, gathering system info...");
-                        string sysInfoJson = GatherSystemInfo();
+                        string sysInfoJson = _platform.GatherSystemInfoJson();
                         await WriteAsync(MessageType.SysInfoResp, MessageCodec.EncodeStringMessage(sysInfoJson), ct);
                         break;
 
@@ -749,42 +741,6 @@ internal sealed class ClientSession
         }
     }
 
-    // ── Desktop integration helpers (audit S2 + L2) ───────────────────────
-
-    /// <summary>
-    /// Show a chat message via <c>notify-send</c>. Uses ProcessStartInfo.ArgumentList so
-    /// the client-supplied text is passed as ONE argv element — no manual quoting, no
-    /// interpretation of quotes/backslashes/newlines (audit S2). Fully async + disposed:
-    /// never blocks the receive loop and never leaks the Process (audit L2).
-    /// </summary>
-    private async Task ShowChatNotificationAsync(string message, CancellationToken ct)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("notify-send") { UseShellExecute = false };
-            psi.ArgumentList.Add("Remote Admin");
-            psi.ArgumentList.Add(message);
-
-            using var proc = Process.Start(psi);
-            if (proc is null) return;
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
-            try
-            {
-                await proc.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { /* already exited */ }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Session {IP}: notify-send failed for chat message", _remoteIp);
-        }
-    }
-
     /// <summary>
     /// Poll clipboard ZCU định kỳ và đẩy sang CCU khi nội dung đổi (chữ → ClipboardData, file vừa Copy trong
     /// trình quản lý file → ClipboardFileList). Nếu xclip không có/không đọc được thì bỏ qua êm.
@@ -818,7 +774,7 @@ internal sealed class ClientSession
     private async Task PushClipboardCoreAsync(bool force, bool markOnly, CancellationToken ct)
     {
         // 1) File vừa Copy trong trình quản lý file?
-        var files = await GetClipboardFilesAsync(ct);
+        var files = await _clipboard.GetFilePathsAsync(ct);
         if (files is not null)
         {
             var key = string.Join("\n", files).GetHashCode();
@@ -837,7 +793,7 @@ internal sealed class ClientSession
         }
 
         // 2) Chữ
-        var text = await GetClipboardAsync(ct);
+        var text = await _clipboard.GetTextAsync(ct);
         if (string.IsNullOrEmpty(text) || text.Length > MaxClipboardChars) return;
 
         var hash = text.GetHashCode();
@@ -882,7 +838,7 @@ internal sealed class ClientSession
                 }
                 else if (Directory.Exists(top))
                 {
-                    var root = new DirectoryInfo(top.TrimEnd('/'));
+                    var root = new DirectoryInfo(Path.TrimEndingDirectorySeparator(top));
                     result.Add(new ClipEntry(root.FullName, root.Name, 0, true));
                     foreach (var fsi in root.EnumerateFileSystemInfos("*", opts))
                     {
@@ -913,167 +869,5 @@ internal sealed class ClientSession
         await _clipLock.WaitAsync(ct);
         try { await PushClipboardCoreAsync(force, markOnly, ct); }
         finally { _clipLock.Release(); }
-    }
-
-    /// <summary>Đọc text clipboard ZCU qua <c>xclip -o</c>. Trả null nếu rỗng/không phải text/xclip lỗi.</summary>
-    private Task<string?> GetClipboardAsync(CancellationToken ct) => RunXclipOutAsync(null, ct);
-
-    /// <summary>
-    /// Nếu clipboard ZCU đang chứa file (Copy trong Nautilus/PCManFM/Thunar…) → danh sách đường dẫn tuyệt đối
-    /// (chỉ mục file:// cục bộ); ngược lại null. Đọc TARGETS trước để không tốn thêm tiến trình khi là chữ.
-    /// </summary>
-    private async Task<List<string>?> GetClipboardFilesAsync(CancellationToken ct)
-    {
-        var targets = await RunXclipOutAsync("TARGETS", ct);
-        if (targets is null) return null;
-
-        string? target = null;
-        foreach (var t in targets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (t == "x-special/gnome-copied-files") { target = t; break; }
-            if (t == "text/uri-list") target = t;
-        }
-        if (target is null) return null;
-
-        var raw = await RunXclipOutAsync(target, ct);
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-
-        var paths = new List<string>();
-        foreach (var line in raw.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (line.StartsWith("file://", StringComparison.OrdinalIgnoreCase) &&
-                Uri.TryCreate(line, UriKind.Absolute, out var uri) && uri.IsFile)
-                paths.Add(uri.LocalPath);
-        return paths.Count > 0 ? paths : null;
-    }
-
-    /// <summary><c>xclip -selection clipboard -o [-t target]</c>; null nếu lỗi/rỗng/quá 2 giây.</summary>
-    private async Task<string?> RunXclipOutAsync(string? target, CancellationToken ct)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("xclip")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError  = true,
-                UseShellExecute        = false,
-            };
-            psi.ArgumentList.Add("-selection");
-            psi.ArgumentList.Add("clipboard");
-            psi.ArgumentList.Add("-o");
-            if (target is not null) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(target); }
-
-            using var proc = Process.Start(psi);
-            if (proc is null) return null;
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
-            try
-            {
-                var text = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-                await proc.WaitForExitAsync(cts.Token);
-                return proc.ExitCode == 0 ? text : null;
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { /* already exited */ }
-                return null;
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Session {IP}: xclip -o failed", _remoteIp);
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Push text into the X11 clipboard via <c>xclip</c>, async and fully disposed (audit L2).
-    /// GOTCHA: xclip daemonizes (forks a child that owns the selection) — the parent we
-    /// spawn exits almost immediately after stdin closes, but if it has not exited within
-    /// the grace period we simply release our handle WITHOUT killing it: killing the tree
-    /// would drop the clipboard content we just set.
-    /// </summary>
-    private async Task SetClipboardAsync(string text, CancellationToken ct)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("xclip")
-            {
-                RedirectStandardInput = true,
-                UseShellExecute       = false,
-            };
-            psi.ArgumentList.Add("-selection");
-            psi.ArgumentList.Add("clipboard");
-
-            using var proc = Process.Start(psi);
-            if (proc is null) return;
-
-            await proc.StandardInput.WriteAsync(text.AsMemory(), ct);
-            proc.StandardInput.Close();
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
-            try
-            {
-                await proc.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                _logger.LogDebug("Session {IP}: xclip did not exit within grace period " +
-                                 "(likely daemonized) — releasing handle without killing", _remoteIp);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Session {IP}: failed to set clipboard via xclip", _remoteIp);
-        }
-    }
-
-    // ── Phase 6 Helper ────────────────────────────────────────────────────
-
-    private string GatherSystemInfo()
-    {
-        try 
-        {
-            var cpu = "Unknown CPU";
-            try {
-                cpu = System.IO.File.ReadAllLines("/proc/cpuinfo")
-                    .FirstOrDefault(l => l.StartsWith("model name"))?.Split(':').LastOrDefault()?.Trim() ?? "Unknown CPU";
-            } catch {
-                cpu = Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "Unknown CPU";
-            }
-            
-            var mem = "Unknown RAM";
-            try {
-                var memLine = System.IO.File.ReadAllLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemTotal"));
-                if (memLine != null) {
-                    var parts = memLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length >= 2 && long.TryParse(parts[1], out var kb)) {
-                        mem = $"{kb / 1024} MB";
-                    }
-                }
-            } catch {
-                var gcInfo = GC.GetGCMemoryInfo();
-                mem = $"{gcInfo.TotalAvailableMemoryBytes / 1024 / 1024} MB";
-            }
-
-            var os = Environment.OSVersion.ToString();
-            var arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString();
-
-            return $$"""
-            {
-                "cpu": "{{cpu}}",
-                "memory": "{{mem}}",
-                "os": "{{os}}",
-                "arch": "{{arch}}"
-            }
-            """;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to gather sysinfo");
-            return "{ \"error\": \"Failed to gather sysinfo\" }";
-        }
     }
 }

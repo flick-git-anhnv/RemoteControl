@@ -276,6 +276,8 @@ dist/
 
 # Gói .deb offline cho tính năng Mount folder share (Ubuntu 22.04, ~2MB) — cần đóng gói cùng CcuUI
 !IPGS.RemoteControl.CcuUI/Resources/mount-deb/**/*.deb
+# .deb offline libturbojpeg (nén JPEG SIMD cho ZcuAgent, Ubuntu 22.04) — installer nhúng sẵn để cài không cần mạng
+!IPGS.RemoteControl.CcuUI/Resources/libturbojpeg-deb/**/*.deb
 
 
 
@@ -284,3 +286,11 @@ dist/
 _workspace/
 _workspace_*/
 
+# Script/kết quả chẩn đoán cục bộ (có mật khẩu SSH) — KHÔNG commit
+scratch/
+
+# Cấu hình máy đích thật cho test E2E (chứa token)
+e2e-targets.json
+
+# File khoá tạm của LibreOffice/OnlyOffice khi đang mở docx/pdf
+.~lock.*#

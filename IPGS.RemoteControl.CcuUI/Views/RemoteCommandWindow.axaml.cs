@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,6 +27,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
         public string Icon => (IsDirectory || IsSymbolicLink) ? "📁" : "📄";
         public Avalonia.Media.FontWeight FontWeight => (IsDirectory || IsSymbolicLink) ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal;
+        public string TypeText => (IsDirectory || IsSymbolicLink) ? "Thư mục" : "Tệp tin";
+        public string LastModifiedText => LastModified.ToString("dd/MM/yyyy HH:mm");
         
         public string SizeText
         {
@@ -54,13 +57,159 @@ namespace IPGS.RemoteControl.CcuUI.Views
             => "'" + value.Replace("'", "'\\''") + "'";
 
         /// <summary>
-        /// S3: Chạy lệnh SSH. Password sudo được ghi vào STDIN của channel (mỗi lần sudo 1 dòng)
-        /// thay vì nhúng vào command line — không còn lộ qua `ps -ef` / `/proc/*/environ` trên máy remote.
-        /// Lệnh KHÔNG có sudo thì không pipe gì cả (tránh lệnh đọc stdin nhận nhầm password làm input).
+        /// Ánh xạ các lệnh mẫu (Quick Commands) của Linux sang lệnh PowerShell tương đương
+        /// khi máy đích được nhận diện là Windows. Nếu là lệnh tùy chỉnh khác thì giữ nguyên.
         /// </summary>
-        private static async Task<(string Output, string Error)> RunSshCommandAsync(
-            SshClient ssh, string command, string sudoPassword, Action<string>? diag = null)
+        public static string TranslateQuickCommandForWindows(string? command)
         {
+            if (string.IsNullOrWhiteSpace(command))
+                return string.Empty;
+
+            string trimmed = command.Trim();
+
+            if (string.Equals(trimmed, "sudo reboot", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "reboot", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Restart-Computer -Force";
+            }
+
+            if (string.Equals(trimmed, "sudo poweroff", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "sudo shutdown -h now", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "sudo shutdown -P now", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "poweroff", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Stop-Computer -Force";
+            }
+
+            if (string.Equals(trimmed, "free -m && echo '' && df -h /", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "free -h && echo '---' && df -h", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='TotalRAM_MB';E={[math]::Round($_.TotalVisibleMemorySize/1KB,0)}},@{N='FreeRAM_MB';E={[math]::Round($_.FreePhysicalMemory/1KB,0)}},@{N='UsedRAM_MB';E={[math]::Round(($_.TotalVisibleMemorySize-$_.FreePhysicalMemory)/1KB,0)}} | Format-Table -AutoSize; Write-Output '---'; Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,VolumeName,@{N='Size_GB';E={[math]::Round($_.Size/1GB,1)}},@{N='Free_GB';E={[math]::Round($_.FreeSpace/1GB,1)}} | Format-Table -AutoSize";
+            }
+
+            if (string.Equals(trimmed, "top -bn1 | head -n 15", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "ps aux --sort=-%mem | head -n 15", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Id,ProcessName,CPU,@{N='MemoryMB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize";
+            }
+
+            if (string.Equals(trimmed, "ip a && echo '---' && ip route", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ipconfig /all; Write-Output '---'; Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -eq '0.0.0.0/0'";
+            }
+
+            if (string.Equals(trimmed, "ip a && ping -c 4 8.8.8.8", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ipconfig /all; Write-Output '---'; Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -eq '0.0.0.0/0'; ping.exe -n 4 8.8.8.8";
+            }
+
+            if (string.Equals(trimmed, "sudo systemctl restart ssh", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "sudo systemctl restart sshd", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Restart-Service sshd -Force";
+            }
+
+            if (string.Equals(trimmed, "tail -n 50 /var/log/syslog", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Get-EventLog -LogName System -Newest 30 | Format-Table TimeGenerated,EntryType,Source,Message -AutoSize";
+            }
+
+            if (string.Equals(trimmed, "sudo apt clean && sudo apt autoremove -y", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Remove-Item -Path \"$env:TEMP\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Write-Output 'Đã dọn dẹp thư mục TEMP trên Windows.'";
+            }
+
+            if (string.Equals(trimmed, "sudo apt update", StringComparison.OrdinalIgnoreCase))
+            {
+                return "winget source update";
+            }
+
+            if (string.Equals(trimmed, "sudo apt update && sudo apt upgrade -y", StringComparison.OrdinalIgnoreCase))
+            {
+                return "winget upgrade --all --accept-source-agreements --accept-package-agreements";
+            }
+
+            if (string.Equals(trimmed, "sudo rm -rf /var/log/ipgs/*.log", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Remove-Item -Path 'C:\\Program Files\\KztekWinAgent\\*.log' -Force -ErrorAction SilentlyContinue";
+            }
+
+            return command;
+        }
+
+        /// <summary>
+        /// Tạo câu lệnh mở nhanh Terminal tại thư mục hiện tại trên Tab SFTP:
+        /// - Windows SFTP path (<c>/C:/Users/...</c>) -> <c>Set-Location -LiteralPath 'C:\Users\...' ; Get-ChildItem</c>
+        /// - Linux POSIX path (<c>/home/...</c>) -> <c>cd '/home/...' &amp;&amp; ls -la</c>
+        /// </summary>
+        public static string BuildOpenTerminalHereCommand(string? remotePath)
+        {
+            if (ShellQuote.IsWindowsSftpPath(remotePath))
+            {
+                string winLocalPath = ShellQuote.ToWindowsLocalPath(remotePath);
+                return $"Set-Location -LiteralPath {ShellQuote.QuotePowerShell(winLocalPath)}; Get-ChildItem";
+            }
+
+            string norm = ShellQuote.NormalizeSftpPath(remotePath);
+            return $"cd {ShQuote(norm)} && ls -la";
+        }
+
+        /// <summary>
+        /// Tạo câu lệnh SSH xóa đệ quy thư mục không rỗng cho cả Windows (PowerShell <c>Remove-Item</c>)
+        /// và Linux (<c>rm -rf</c>).
+        /// </summary>
+        public static string BuildRecursiveDeleteCommand(string remoteFullPath)
+        {
+            if (ShellQuote.IsWindowsSftpPath(remoteFullPath))
+            {
+                string winLocalPath = ShellQuote.ToWindowsLocalPath(remoteFullPath);
+                return $"powershell.exe -NoProfile -NonInteractive -Command \"Remove-Item -LiteralPath {ShellQuote.QuotePowerShell(winLocalPath)} -Recurse -Force\"";
+            }
+
+            return $"rm -rf {ShQuote(remoteFullPath)}";
+        }
+
+        /// <summary>
+        /// S3: Chạy lệnh SSH đa nền tảng (Linux &amp; Windows).
+        /// - Trên Windows: tự động ánh xạ Quick Command sang PowerShell và chạy trực tiếp (không bọc <c>env DISPLAY=:0 ... bash -c</c> hay <c>sudo -S</c>).
+        /// - Trên Linux: password sudo được ghi vào STDIN của channel (mỗi lần sudo 1 dòng)
+        ///   thay vì nhúng vào command line — không còn lộ qua <c>ps -ef</c> / <c>/proc/*/environ</c> trên máy remote.
+        /// </summary>
+        internal static async Task<(string Output, string Error)> RunSshCommandAsync(
+            SshClient ssh,
+            string command,
+            string sudoPassword,
+            Action<string>? diag = null,
+            RemoteOsType? osType = null)
+        {
+            RemoteOsType targetOs = osType ?? await RemoteOsDetector.DetectRemoteOsAsync(ssh);
+            if (targetOs == RemoteOsType.Windows)
+            {
+                string winCmd = TranslateQuickCommandForWindows(command);
+                if (!string.Equals(winCmd.Trim(), command.Trim(), StringComparison.Ordinal))
+                {
+                    diag?.Invoke($"[Windows] Ánh xạ lệnh sang PowerShell: {winCmd}");
+                }
+
+                using var winSshCmd = ssh.CreateCommand(winCmd, Encoding.UTF8);
+                await winSshCmd.ExecuteAsync();
+                string winOut = winSshCmd.Result ?? string.Empty;
+                string winErr = winSshCmd.Error ?? string.Empty;
+
+                // Nếu DefaultShell của Windows OpenSSH vẫn đang là cmd.exe và lệnh chứa cmdlet PowerShell
+                if (winErr.Contains("is not recognized as an internal or external command", StringComparison.OrdinalIgnoreCase))
+                {
+                    string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(
+                        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + winCmd));
+                    using var psFallbackCmd = ssh.CreateCommand($"powershell.exe -NoProfile -NonInteractive -EncodedCommand {encoded}", Encoding.UTF8);
+                    await psFallbackCmd.ExecuteAsync();
+                    winOut = psFallbackCmd.Result ?? string.Empty;
+                    winErr = psFallbackCmd.Error ?? string.Empty;
+                }
+
+                return (winOut, winErr);
+            }
+
             int sudoCount = SudoPattern.Matches(command).Count;
             bool hasSudo = sudoCount > 0;
 
@@ -129,29 +278,54 @@ namespace IPGS.RemoteControl.CcuUI.Views
         private readonly string _sshUser;
         private readonly string _sshPassword;
         private SftpClient? _sftpClient;
+        private string _currentRemotePath = "";
+
+        // HĐH máy đích (null = chưa dò / dò lỗi → coi như Linux như trước đây).
+        private RemoteOsType? _targetOs;
+        private bool IsWindowsTarget => _targetOs == RemoteOsType.Windows;
+
+        private static readonly string[] LinuxSnippets =
+        {
+            "Khởi động lại (Reboot)",
+            "Tắt máy (Shutdown)",
+            "Kiểm tra RAM & Ổ cứng",
+            "Dọn dẹp cache (apt clean)",
+            "Xem Top Process",
+            "Cập nhật APT (apt update)",
+            "Cập nhật & Nâng cấp (apt update & upgrade)",
+            "Kiểm tra IP & Mạng",
+            "Khởi động lại SSH (Restart SSH)",
+            "Xem log hệ thống (syslog)"
+        };
+
+        // Windows: bỏ 2 mục apt (winget không chắc có sẵn / chạy được trong phiên SSH nên không đưa vào).
+        private static readonly string[] WindowsSnippets =
+        {
+            "Khởi động lại (Reboot)",
+            "Tắt máy (Shutdown)",
+            "Kiểm tra RAM & Ổ cứng",
+            "Dọn dẹp thư mục TEMP",
+            "Xem Top Process",
+            "Kiểm tra IP & Mạng",
+            "Khởi động lại SSH (Restart SSH)",
+            "Xem log hệ thống (Event Log)"
+        };
+
+        private readonly List<RemoteFileItem> _allRemoteFiles = new();
+        private readonly ObservableCollection<RemoteFileItem> _displayRemoteFiles = new();
 
         public RemoteCommandWindow() : this(new ComputerProfile()) { }
 
-        public RemoteCommandWindow(ComputerProfile prefill)
+        public RemoteCommandWindow(ComputerProfile prefill) : this(prefill, 0) { }
+
+        public RemoteCommandWindow(ComputerProfile prefill, int initialTabIndex)
         {
             InitializeComponent();
 
             var snippetCombo = this.FindControl<AutoCompleteBox>("PART_SnippetCombo");
             if (snippetCombo != null)
             {
-                snippetCombo.ItemsSource = new string[]
-                {
-                    "🔄 Khởi động lại (Reboot)",
-                    "🔌 Tắt máy (Shutdown)",
-                    "💾 Kiểm tra RAM & Ổ cứng",
-                    "🧹 Dọn dẹp cache (apt clean)",
-                    "📊 Xem Top Process",
-                    "🌐 Cập nhật APT (apt update)",
-                    "🌐 Cập nhật & Nâng cấp (apt update & upgrade)",
-                    "🔍 Kiểm tra IP & Mạng",
-                    "🛠 Khởi động lại SSH (Restart SSH)",
-                    "📋 Xem log hệ thống (syslog)"
-                };
+                snippetCombo.ItemsSource = LinuxSnippets;
             }
 
             _sshHost = prefill.Host;
@@ -184,6 +358,9 @@ namespace IPGS.RemoteControl.CcuUI.Views
             var btnDownload = this.FindControl<Button>("PART_BtnFileDownload");
             if (btnDownload != null) btnDownload.Click += OnFileDownloadClick;
 
+            var btnEdit = this.FindControl<Button>("PART_BtnFileEdit");
+            if (btnEdit != null) btnEdit.Click += OnFileEditClick;
+
             var btnDelete = this.FindControl<Button>("PART_BtnFileDelete");
             if (btnDelete != null) btnDelete.Click += OnFileDeleteClick;
 
@@ -200,15 +377,90 @@ namespace IPGS.RemoteControl.CcuUI.Views
             var btnSync = this.FindControl<Button>("PART_BtnFileSync");
             if (btnSync != null) btnSync.Click += OnFileSyncClick;
 
-            var fileListBox = this.FindControl<ListBox>("PART_FileListBox");
-            if (fileListBox != null)
+            var fileDataGrid = this.FindControl<DataGrid>("PART_FileDataGrid");
+            if (fileDataGrid != null)
             {
-                fileListBox.AddHandler(DragDrop.DragEnterEvent, OnFileDragEnter);
-                fileListBox.AddHandler(DragDrop.DropEvent, OnFileDrop);
+                fileDataGrid.ItemsSource = _displayRemoteFiles;
+                fileDataGrid.AddHandler(DragDrop.DragEnterEvent, OnFileDragEnter);
+                fileDataGrid.AddHandler(DragDrop.DropEvent, OnFileDrop);
             }
 
-            // Initial load of files
-            _ = LoadDirectoryAsync($"/home/{_sshUser}");
+            var txtFilter = this.FindControl<TextBox>("PART_TxtFileFilter");
+            if (txtFilter != null)
+            {
+                txtFilter.PropertyChanged += (s, e) =>
+                {
+                    if (e.Property.Name == nameof(TextBox.Text))
+                    {
+                        ApplyFileFilter();
+                    }
+                };
+            }
+
+            var tabControl = this.FindControl<TabControl>("PART_TabControl");
+            if (tabControl != null && initialTabIndex > 0 && initialTabIndex < tabControl.ItemCount)
+            {
+                tabControl.SelectedIndex = initialTabIndex;
+            }
+
+            // Initial load of files (tự động lấy WorkingDirectory từ SFTP cho cả Linux /home/... và Windows /C:/Users/...)
+            _ = LoadDirectoryAsync();
+
+            // Nhận diện HĐH máy đích để đổi danh sách lệnh mẫu / nhãn cho đúng (Windows → PowerShell).
+            _ = DetectTargetOsAsync();
+        }
+
+        private async Task DetectTargetOsAsync()
+        {
+            if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser)) return;
+
+            try
+            {
+                using var ssh = SshClientFactory.CreateSsh(_sshHost, _sshPort, _sshUser, _sshPassword);
+                await ssh.ConnectAsync(default);
+                var os = await RemoteOsDetector.DetectRemoteOsAsync(ssh);
+                ssh.Disconnect();
+
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyTargetOs(os));
+            }
+            catch
+            {
+                // Không dò được → giữ giao diện Linux mặc định (hành vi cũ).
+            }
+        }
+
+        private void ApplyTargetOs(RemoteOsType os)
+        {
+            _targetOs = os;
+            bool win = os == RemoteOsType.Windows;
+
+            var snippetCombo = this.FindControl<AutoCompleteBox>("PART_SnippetCombo");
+            if (snippetCombo != null)
+                snippetCombo.ItemsSource = win ? WindowsSnippets : LinuxSnippets;
+
+            var label = this.FindControl<TextBlock>("PART_CommandLabel");
+            if (label != null)
+                label.Text = win ? "Nhập lệnh PowerShell cần thực thi:" : "Nhập lệnh bash/shell cần thực thi:";
+
+            // Windows không có sudo → ẩn ô Sudo password.
+            var sudoPanel = this.FindControl<Control>("PART_SudoPanel");
+            if (sudoPanel != null) sudoPanel.IsVisible = !win;
+        }
+
+        private void ApplyFileFilter()
+        {
+            var txtFilter = this.FindControl<TextBox>("PART_TxtFileFilter");
+            string filter = txtFilter?.Text?.Trim() ?? "";
+
+            _displayRemoteFiles.Clear();
+            var filtered = string.IsNullOrEmpty(filter)
+                ? _allRemoteFiles
+                : _allRemoteFiles.Where(f => f.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+            foreach (var item in filtered)
+            {
+                _displayRemoteFiles.Add(item);
+            }
         }
 
         // ==========================================
@@ -223,13 +475,17 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 if (text.Contains("Reboot")) input.Text = "sudo reboot";
                 else if (text.Contains("Shutdown")) input.Text = "sudo poweroff";
                 else if (text.Contains("RAM & Ổ cứng")) input.Text = "free -m && echo '' && df -h /";
-                else if (text.Contains("apt clean")) input.Text = "sudo apt clean && sudo apt autoremove -y";
+                else if (text.Contains("apt clean") || text.Contains("TEMP")) input.Text = "sudo apt clean && sudo apt autoremove -y";
                 else if (text.Contains("Top Process")) input.Text = "top -bn1 | head -n 15";
                 else if (text.Contains("apt update & upgrade")) input.Text = "sudo apt update && sudo apt upgrade -y";
                 else if (text.Contains("apt update")) input.Text = "sudo apt update";
                 else if (text.Contains("IP & Mạng")) input.Text = "ip a && ping -c 4 8.8.8.8";
                 else if (text.Contains("Restart SSH")) input.Text = "sudo systemctl restart ssh";
-                else if (text.Contains("syslog")) input.Text = "tail -n 50 /var/log/syslog";
+                else if (text.Contains("syslog") || text.Contains("Event Log")) input.Text = "tail -n 50 /var/log/syslog";
+
+                // Windows: hiện đúng lệnh PowerShell sẽ chạy (thay vì lệnh Linux bị ánh xạ ngầm lúc chạy).
+                if (IsWindowsTarget)
+                    input.Text = TranslateQuickCommandForWindows(input.Text);
             }
         }
 
@@ -261,75 +517,65 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 snippetCombo.SelectedItem = null;
             }
 
-            string sudoPass = sudoPassBox != null && !string.IsNullOrEmpty(sudoPassBox.Text) ? sudoPassBox.Text : _sshPassword;
-            string cmdToRun = input?.Text?.Trim() ?? "";
+            string sudoPassword = sudoPassBox?.Text ?? "";
+            if (string.IsNullOrEmpty(sudoPassword)) sudoPassword = _sshPassword;
 
-            var statusMsg = this.FindControl<TextBlock>("PART_StatusMsg");
-            var btnRun = this.FindControl<Button>("PART_BtnRunCommand");
-            var logConsole = this.FindControl<TextBox>("PART_LogConsole");
+            string command = input?.Text?.Trim() ?? "";
 
-            if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser))
-            {
-                SetStatus("Thiếu thông tin kết nối SSH.", true);
-                return;
-            }
-
-            if (string.IsNullOrEmpty(cmdToRun))
+            if (string.IsNullOrWhiteSpace(command))
             {
                 SetStatus("Vui lòng nhập lệnh cần chạy.", true);
                 return;
             }
 
+            if (string.IsNullOrEmpty(_sshHost) || string.IsNullOrEmpty(_sshUser))
+            {
+                SetStatus("Thiếu thông tin kết nối SSH (IP hoặc User).", true);
+                return;
+            }
+
+            var btnRun = this.FindControl<Button>("PART_BtnRunCommand");
             if (btnRun != null) btnRun.IsEnabled = false;
-            if (logConsole != null) logConsole.Text = "";
-            
-            SetStatus("Đang kết nối và thực thi...", false);
+
+            SetStatus("Đang thực thi lệnh qua SSH...", false);
+            Log($"$ {command}");
 
             try
             {
-                await Task.Run(async () =>
+                using var ssh = SshClientFactory.CreateSsh(_sshHost, _sshPort, _sshUser, _sshPassword);
+                await ssh.ConnectAsync(default);
+
+                if (!ssh.IsConnected)
                 {
-                    using var ssh = new SshClient(_sshHost, _sshPort, _sshUser, _sshPassword);
-                    ssh.Connect();
-                    if (!ssh.IsConnected)
-                        throw new Exception("Không thể mở kết nối SSH tới máy đích.");
+                    SetStatus("Không thể kết nối SSH tới máy đích.", true);
+                    return;
+                }
 
-                    // S3: password đi qua stdin của channel — không nhúng vào command line
-                    var (result, err) = await RunSshCommandAsync(ssh, cmdToRun, sudoPass, Log);
+                // S3: RunSshCommandAsync tự động nhận diện HĐH (Linux/Windows); trên Linux ghi password sudo vào STDIN
+                var (output, error) = await RunSshCommandAsync(ssh, command, sudoPassword, Log, _targetOs);
 
-                    result = result.TrimEnd();
-                    if (!string.IsNullOrEmpty(result))
-                    {
-                        Log(result);
-                    }
+                if (!string.IsNullOrEmpty(output))
+                {
+                    Log(output.TrimEnd());
+                }
 
-                    err = err.TrimEnd();
-                    if (!string.IsNullOrEmpty(err))
-                    {
-                        Log("[STDERR / WARNING]:\n" + err);
-                    }
+                if (!string.IsNullOrEmpty(error))
+                {
+                    Log($"[STDERR]\n{error.TrimEnd()}");
+                }
 
-                    ssh.Disconnect();
-                });
-
-                SetStatus("🎉 Lệnh đã thực thi xong!", false, true);
+                SetStatus("Thực thi hoàn tất.", false, true);
+                ssh.Disconnect();
+            }
+            catch (Exception ex) when (SshCommandHints.IsShutdownCommand(command) && SshCommandHints.IsConnectionDropped(ex))
+            {
+                Log(SshCommandHints.ShutdownInfoMessage);
+                SetStatus("Đã gửi lệnh khởi động lại / tắt máy.", false, true);
             }
             catch (Exception ex)
             {
-                // F07: lệnh reboot/shutdown làm SSH ngắt là KẾT QUẢ MONG ĐỢI (máy đích đang
-                // khởi động lại/tắt) — hiển thị thông tin thân thiện thay vì LỖI đỏ.
-                // Điều kiện kép (lệnh thuộc nhóm shutdown VÀ lỗi là mất-kết-nối) đảm bảo
-                // lỗi thật khác (sai password sudo, lệnh không tồn tại...) vẫn báo như cũ.
-                if (SshCommandHints.IsShutdownCommand(cmdToRun) && SshCommandHints.IsConnectionDropped(ex))
-                {
-                    SetStatus("ℹ️ Đã gửi lệnh khởi động lại/tắt máy — kết nối SSH sẽ ngắt trong giây lát.", false);
-                    Log(SshCommandHints.ShutdownInfoMessage);
-                }
-                else
-                {
-                    SetStatus("❌ Lỗi: " + ex.Message, true);
-                    Log("❌ LỖI: " + ex.Message);
-                }
+                Log($"[ERROR] {ex.Message}");
+                SetStatus($"Lỗi: {ex.Message}", true);
             }
             finally
             {
@@ -341,61 +587,78 @@ namespace IPGS.RemoteControl.CcuUI.Views
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (string.IsNullOrEmpty(text)) return;
-                var logConsole = this.FindControl<TextBox>("PART_LogConsole");
-                if (logConsole != null)
+                var console = this.FindControl<TextBox>("PART_LogConsole");
+                if (console != null)
                 {
-                    logConsole.Text += $"[{DateTime.Now:HH:mm:ss}]\n{text}\n\n";
-                    logConsole.CaretIndex = logConsole.Text.Length;
+                    console.Text += $"{text}\n";
+                    console.CaretIndex = console.Text.Length;
                 }
             });
         }
 
-        private void SetStatus(string msg, bool isError, bool isSuccess = false)
+        private void SetStatus(string msg, bool isError = false, bool isSuccess = false)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                var statusMsg = this.FindControl<TextBlock>("PART_StatusMsg");
-                if (statusMsg != null)
+                var status = this.FindControl<TextBlock>("PART_StatusMsg");
+                if (status != null)
                 {
-                    statusMsg.Text = msg;
-                    if (isError) statusMsg.Foreground = Avalonia.Media.Brushes.Red;
-                    else if (isSuccess) statusMsg.Foreground = Avalonia.Media.Brushes.Green;
-                    else statusMsg.Foreground = Avalonia.Media.Brushes.SlateGray;
+                    status.Foreground = isError ? Avalonia.Media.Brushes.Red : 
+                                      (isSuccess ? Avalonia.Media.Brushes.Green : Avalonia.Media.Brushes.DarkOrange);
+                    status.Text = msg;
                 }
             });
         }
 
         // ==========================================
-        // TAB 2: FILE TRANSFER
+        // TAB 2: FILE MANAGEMENT (SFTP)
         // ==========================================
-        
         private async Task EnsureSftpConnectedAsync()
         {
             if (_sftpClient == null)
             {
-                _sftpClient = new SftpClient(_sshHost, _sshPort, _sshUser, _sshPassword);
+                _sftpClient = SshClientFactory.CreateSftp(_sshHost, _sshPort, _sshUser, _sshPassword);
             }
+
             if (!_sftpClient.IsConnected)
             {
                 await Task.Run(() => _sftpClient.Connect());
             }
+
+            if (string.IsNullOrWhiteSpace(_currentRemotePath))
+            {
+                string? workDir = _sftpClient.WorkingDirectory;
+                _currentRemotePath = !string.IsNullOrWhiteSpace(workDir)
+                    ? ShellQuote.NormalizeSftpPath(workDir)
+                    : $"/home/{_sshUser}";
+            }
         }
 
-        private async Task LoadDirectoryAsync(string? newPath = null)
+        private async Task LoadDirectoryAsync(string? path = null)
         {
             var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
-            string path = newPath ?? txtPath?.Text?.Trim() ?? "/home";
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = txtPath?.Text?.Trim();
+            }
 
-            if (string.IsNullOrEmpty(path)) path = "/home";
-
-            SetStatus($"Đang tải danh sách file tại {path}...", false);
+            SetStatus($"Đang tải dữ liệu thư mục {(string.IsNullOrWhiteSpace(path) ? "..." : path)}...", false);
 
             try
             {
                 await EnsureSftpConnectedAsync();
-                
-                var files = await Task.Run(() => 
+
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    path = !string.IsNullOrWhiteSpace(_currentRemotePath)
+                        ? _currentRemotePath
+                        : $"/home/{_sshUser}";
+                }
+
+                path = ShellQuote.NormalizeSftpPath(path);
+                _currentRemotePath = path;
+
+                var files = await Task.Run(() =>
                 {
                     try {
                         return _sftpClient!.ListDirectory(path);
@@ -415,7 +678,8 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     .Select(f => new RemoteFileItem
                     {
                         Name = f.Name,
-                        FullName = f.FullName,
+                        FullName = ShellQuote.NormalizeSftpPath(
+                            !string.IsNullOrWhiteSpace(f.FullName) ? f.FullName : ShellQuote.CombineSftpPath(path, f.Name)),
                         IsDirectory = f.IsDirectory,
                         IsSymbolicLink = f.IsSymbolicLink,
                         Size = f.Length,
@@ -428,27 +692,28 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     if (txtPath != null) txtPath.Text = path;
-                    var listBox = this.FindControl<ListBox>("PART_FileListBox");
-                    if (listBox != null) listBox.ItemsSource = items;
+                    _allRemoteFiles.Clear();
+                    _allRemoteFiles.AddRange(items);
+                    ApplyFileFilter();
                     SetStatus($"Đã tải {items.Count} mục.", false, true);
                 });
             }
             catch (Exception ex)
             {
-                SetStatus($"❌ Lỗi đọc thư mục: {ex.Message}", true);
+                SetStatus($"Lỗi đọc thư mục: {ex.Message}", true);
             }
         }
 
         private async Task NavigateUpAsync()
         {
             var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
-            string currentPath = txtPath?.Text?.Trim() ?? "/";
-            if (currentPath == "/" || string.IsNullOrEmpty(currentPath)) return;
+            string currentPath = txtPath?.Text?.Trim() ?? _currentRemotePath;
+            if (string.IsNullOrWhiteSpace(currentPath)) return;
 
-            currentPath = currentPath.TrimEnd('/');
-            int lastSlash = currentPath.LastIndexOf('/');
-            string parent = lastSlash <= 0 ? "/" : currentPath.Substring(0, lastSlash);
-            
+            string normalized = ShellQuote.NormalizeSftpPath(currentPath);
+            string parent = ShellQuote.GetParentSftpPath(normalized);
+            if (string.Equals(parent, normalized, StringComparison.Ordinal)) return;
+
             await LoadDirectoryAsync(parent);
         }
 
@@ -461,36 +726,100 @@ namespace IPGS.RemoteControl.CcuUI.Views
             }
         }
 
-        public void OnFileItemDoubleTapped(object? sender, TappedEventArgs e)
+        public void OnFileGoClick(object? sender, RoutedEventArgs e)
         {
-            var listBox = this.FindControl<ListBox>("PART_FileListBox") ?? sender as ListBox;
+            var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
+            _ = LoadDirectoryAsync(txtPath?.Text);
+        }
+
+        public void OnOpenTerminalHereClick(object? sender, RoutedEventArgs e)
+        {
+            var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
+            string currentPath = txtPath?.Text?.Trim() ?? _currentRemotePath;
+            if (string.IsNullOrWhiteSpace(currentPath))
+                currentPath = $"/home/{_sshUser}";
+
+            var tabControl = this.FindControl<TabControl>("PART_TabControl");
+            if (tabControl != null) tabControl.SelectedIndex = 0;
+
+            var input = this.FindControl<TextBox>("PART_CommandInput");
+            if (input != null)
+            {
+                input.Text = BuildOpenTerminalHereCommand(currentPath);
+                input.Focus();
+                input.CaretIndex = input.Text.Length;
+            }
+        }
+
+        public void OnFileDataGridDoubleTapped(object? sender, TappedEventArgs e)
+        {
+            var grid = this.FindControl<DataGrid>("PART_FileDataGrid") ?? sender as DataGrid;
             var item = (sender as Control)?.DataContext as RemoteFileItem
                        ?? (e.Source as StyledElement)?.DataContext as RemoteFileItem
-                       ?? (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>()?.DataContext as RemoteFileItem
-                       ?? listBox?.SelectedItem as RemoteFileItem;
+                       ?? (e.Source as Visual)?.FindAncestorOfType<DataGridRow>()?.DataContext as RemoteFileItem
+                       ?? grid?.SelectedItem as RemoteFileItem;
 
             if (item != null && (item.IsDirectory || item.IsSymbolicLink))
             {
                 e.Handled = true;
+                string baseDir = this.FindControl<TextBox>("PART_FileCurrentPath")?.Text ?? _currentRemotePath;
                 string targetPath = !string.IsNullOrWhiteSpace(item.FullName)
-                    ? item.FullName
-                    : (this.FindControl<TextBox>("PART_FileCurrentPath")?.Text?.TrimEnd('/') + "/" + item.Name);
+                    ? ShellQuote.NormalizeSftpPath(item.FullName)
+                    : ShellQuote.CombineSftpPath(baseDir, item.Name);
                 _ = LoadDirectoryAsync(targetPath);
+            }
+            else if (item != null)
+            {
+                e.Handled = true;
+                OpenEditor(item);
             }
         }
 
-        public void OnFileListBoxKeyDown(object? sender, KeyEventArgs e)
+        private void OnFileEditClick(object? sender, RoutedEventArgs e)
+        {
+            var grid = this.FindControl<DataGrid>("PART_FileDataGrid");
+            var files = grid?.SelectedItems?.OfType<RemoteFileItem>().Where(i => !i.IsDirectory && !i.IsSymbolicLink).ToList() ?? new();
+            if (files.Count == 0 && grid?.SelectedItem is RemoteFileItem { IsDirectory: false, IsSymbolicLink: false } single)
+                files.Add(single);
+            if (files.Count != 1)
+            {
+                SetStatus(files.Count == 0 ? "Chọn 1 file văn bản để mở/sửa." : "Chỉ mở được 1 file mỗi lần — chọn đúng 1 file.", true);
+                return;
+            }
+            OpenEditor(files[0]);
+        }
+
+        /// <summary>Mở cửa sổ sửa file (kết nối SSH riêng); lưu xong thì làm mới danh sách thư mục đang mở.</summary>
+        private void OpenEditor(RemoteFileItem item)
+        {
+            if (string.IsNullOrWhiteSpace(_sshHost) || string.IsNullOrWhiteSpace(_sshUser))
+            {
+                SetStatus("Thiếu IP hoặc SSH user của máy đích — bổ sung trong \"Thông tin máy tính\".", true);
+                return;
+            }
+            RemoteTextEditorWindow.ShowFor(_sshHost, _sshPort, _sshUser, _sshPassword,
+                ShellQuote.NormalizeSftpPath(item.FullName),
+                () => { if (_sftpClient != null) _ = LoadDirectoryAsync(_currentRemotePath); });
+        }
+
+        public void OnFileDataGridKeyDown(object? sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
             {
-                var listBox = this.FindControl<ListBox>("PART_FileListBox") ?? sender as ListBox;
-                if (listBox?.SelectedItem is RemoteFileItem item && (item.IsDirectory || item.IsSymbolicLink))
+                var grid = this.FindControl<DataGrid>("PART_FileDataGrid") ?? sender as DataGrid;
+                if (grid?.SelectedItem is RemoteFileItem item && (item.IsDirectory || item.IsSymbolicLink))
                 {
                     e.Handled = true;
+                    string baseDir = this.FindControl<TextBox>("PART_FileCurrentPath")?.Text ?? _currentRemotePath;
                     string targetPath = !string.IsNullOrWhiteSpace(item.FullName)
-                        ? item.FullName
-                        : (this.FindControl<TextBox>("PART_FileCurrentPath")?.Text?.TrimEnd('/') + "/" + item.Name);
+                        ? ShellQuote.NormalizeSftpPath(item.FullName)
+                        : ShellQuote.CombineSftpPath(baseDir, item.Name);
                     _ = LoadDirectoryAsync(targetPath);
+                }
+                else if (grid?.SelectedItem is RemoteFileItem file)
+                {
+                    e.Handled = true;
+                    OpenEditor(file);
                 }
             }
             else if (e.Key == Key.Back)
@@ -498,13 +827,18 @@ namespace IPGS.RemoteControl.CcuUI.Views
                 e.Handled = true;
                 _ = NavigateUpAsync();
             }
+            else if (e.Key == Key.Delete)
+            {
+                e.Handled = true;
+                OnFileDeleteClick(sender, e);
+            }
         }
 
         private async void OnFileUploadClick(object? sender, RoutedEventArgs e)
         {
             var options = new FilePickerOpenOptions
             {
-                Title = "Chọn file để Upload",
+                Title = "Chọn file để tải lên",
                 AllowMultiple = true
             };
 
@@ -517,32 +851,33 @@ namespace IPGS.RemoteControl.CcuUI.Views
         private async Task ProcessUploadFilesAsync(IEnumerable<string> localPaths)
         {
             var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
-            string currentPath = txtPath?.Text?.Trim() ?? "/home";
             var pathList = localPaths.ToList();
             if (pathList.Count == 0) return;
 
-            SetStatus($"Đang upload {pathList.Count} file...", false);
+            SetStatus($"Đang tải lên {pathList.Count} file...", false);
 
             try
             {
                 await EnsureSftpConnectedAsync();
+                string currentPath = ShellQuote.NormalizeSftpPath(
+                    !string.IsNullOrWhiteSpace(txtPath?.Text) ? txtPath.Text : _currentRemotePath);
 
                 foreach (var localPath in pathList)
                 {
                     if (Directory.Exists(localPath)) continue; // skip folder upload for now
                     string fileName = Path.GetFileName(localPath);
-                    string remotePath = currentPath.TrimEnd('/') + "/" + fileName;
+                    string remotePath = ShellQuote.CombineSftpPath(currentPath, fileName);
 
                     using var fs = new FileStream(localPath, FileMode.Open, FileAccess.Read);
                     await Task.Run(() => _sftpClient!.UploadFile(fs, remotePath, true));
                 }
 
-                SetStatus("🎉 Upload thành công!", false, true);
+                SetStatus("Tải lên thành công!", false, true);
                 await LoadDirectoryAsync(currentPath);
             }
             catch (Exception ex)
             {
-                SetStatus($"❌ Lỗi upload: {ex.Message}", true);
+                SetStatus($"Lỗi tải lên: {ex.Message}", true);
             }
         }
 
@@ -573,13 +908,14 @@ namespace IPGS.RemoteControl.CcuUI.Views
             string localDir = folders[0].Path.LocalPath;
             
             var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
-            string remoteDir = txtPath?.Text?.Trim() ?? "/home";
 
             SetStatus($"Đang đối chiếu file để đồng bộ từ {localDir}...", false);
 
             try
             {
                 await EnsureSftpConnectedAsync();
+                string remoteDir = ShellQuote.NormalizeSftpPath(
+                    !string.IsNullOrWhiteSpace(txtPath?.Text) ? txtPath.Text : _currentRemotePath);
                 
                 var localFiles = Directory.GetFiles(localDir, "*", SearchOption.TopDirectoryOnly);
                 var remoteFiles = await Task.Run(() => _sftpClient!.ListDirectory(remoteDir));
@@ -607,32 +943,49 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
                     if (shouldUpload)
                     {
-                        string remotePath = remoteDir.TrimEnd('/') + "/" + fileName;
+                        string remotePath = ShellQuote.CombineSftpPath(remoteDir, fileName);
                         using var fs = new FileStream(localFile, FileMode.Open, FileAccess.Read);
                         await Task.Run(() => _sftpClient!.UploadFile(fs, remotePath, true));
                         uploadCount++;
                     }
                 }
 
-                SetStatus($"🎉 Đồng bộ hoàn tất! (Đã upload {uploadCount} file thay đổi)", false, true);
+                SetStatus($"Đồng bộ hoàn tất! (Đã tải lên {uploadCount} file thay đổi)", false, true);
                 await LoadDirectoryAsync(remoteDir);
             }
             catch (Exception ex)
             {
-                SetStatus($"❌ Lỗi đồng bộ: {ex.Message}", true);
+                SetStatus($"Lỗi đồng bộ: {ex.Message}", true);
             }
+        }
+
+        private static string SafeLocalName(string name)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var sb = new StringBuilder(name.Length);
+            foreach (char c in name)
+            {
+                sb.Append(invalid.Contains(c) ? '_' : c);
+            }
+            return sb.ToString();
         }
 
         private async void OnFileDownloadClick(object? sender, RoutedEventArgs e)
         {
-            var listBox = this.FindControl<ListBox>("PART_FileListBox");
-            if (listBox?.SelectedItems == null || listBox.SelectedItems.Count == 0)
+            var dataGrid = this.FindControl<DataGrid>("PART_FileDataGrid");
+            var selectedList = dataGrid?.SelectedItems?.Cast<RemoteFileItem>().ToList();
+            if (selectedList == null || selectedList.Count == 0)
             {
-                SetStatus("Vui lòng chọn ít nhất 1 file để tải về.", true);
-                return;
+                if (dataGrid?.SelectedItem is RemoteFileItem single)
+                    selectedList = new List<RemoteFileItem> { single };
+                else
+                {
+                    SetStatus("Vui lòng chọn ít nhất 1 file để tải về.", true);
+                    return;
+                }
             }
 
-            var items = listBox.SelectedItems.Cast<RemoteFileItem>().Where(i => !i.IsDirectory).ToList();
+            var items = selectedList.Where(i => !i.IsDirectory).ToList();
             if (items.Count == 0)
             {
                 SetStatus("Chỉ có thể tải về file, không thể tải cả thư mục.", true);
@@ -649,13 +1002,13 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     var options = new FilePickerSaveOptions
                     {
                         Title = "Lưu file",
-                        SuggestedFileName = item.Name
+                        SuggestedFileName = SafeLocalName(item.Name)
                     };
 
                     var file = await StorageProvider.SaveFilePickerAsync(options);
                     if (file == null) return;
 
-                    SetStatus($"Đang download {item.Name}...", false);
+                    SetStatus($"Đang tải về {item.Name}...", false);
                     string localPath = file.Path.LocalPath;
                     
                     using var fs = new FileStream(localPath, FileMode.Create, FileAccess.Write);
@@ -668,38 +1021,44 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     if (folders.Count == 0) return;
 
                     string localDir = folders[0].Path.LocalPath;
-                    SetStatus($"Đang download {items.Count} file...", false);
+                    SetStatus($"Đang tải về {items.Count} file...", false);
 
                     foreach (var item in items)
                     {
-                        string localPath = Path.Combine(localDir, item.Name);
+                        string localPath = Path.Combine(localDir, SafeLocalName(item.Name));
                         using var fs = new FileStream(localPath, FileMode.Create, FileAccess.Write);
                         await Task.Run(() => _sftpClient!.DownloadFile(item.FullName, fs));
                     }
                 }
 
-                SetStatus("🎉 Download thành công!", false, true);
+                SetStatus("Tải về thành công!", false, true);
             }
             catch (Exception ex)
             {
-                SetStatus($"❌ Lỗi download: {ex.Message}", true);
+                SetStatus($"Lỗi tải về: {ex.Message}", true);
             }
         }
 
         private async void OnFileDeleteClick(object? sender, RoutedEventArgs e)
         {
-            var listBox = this.FindControl<ListBox>("PART_FileListBox");
-            if (listBox?.SelectedItems == null || listBox.SelectedItems.Count == 0)
+            var dataGrid = this.FindControl<DataGrid>("PART_FileDataGrid");
+            var selectedList = dataGrid?.SelectedItems?.Cast<RemoteFileItem>().ToList();
+            if (selectedList == null || selectedList.Count == 0)
             {
-                SetStatus("Vui lòng chọn file hoặc thư mục để xóa.", true);
-                return;
+                if (dataGrid?.SelectedItem is RemoteFileItem single)
+                    selectedList = new List<RemoteFileItem> { single };
+                else
+                {
+                    SetStatus("Vui lòng chọn file hoặc thư mục để xóa.", true);
+                    return;
+                }
             }
 
-            var items = listBox.SelectedItems.Cast<RemoteFileItem>().ToList();
+            var items = selectedList;
             var txtPath = this.FindControl<TextBox>("PART_FileCurrentPath");
-            string currentPath = txtPath?.Text?.Trim() ?? "/home";
+            string currentPath = !string.IsNullOrWhiteSpace(txtPath?.Text) ? txtPath.Text.Trim() : _currentRemotePath;
 
-            // Q14: BẮT BUỘC xác nhận trước khi xóa — nêu rõ danh sách đường dẫn + cảnh báo rm -rf cho thư mục
+            // Q14: BẮT BUỘC xác nhận trước khi xóa — nêu rõ danh sách đường dẫn + cảnh báo xóa đệ quy cho thư mục
             bool hasDirectory = items.Any(i => i.IsDirectory);
             var paths = items.Select(i => (i.IsDirectory ? "📁 " : "📄 ") + i.FullName).ToList();
             bool confirmed = await ConfirmDeleteDialog.ShowAsync(this, paths, hasDirectory);
@@ -718,20 +1077,21 @@ namespace IPGS.RemoteControl.CcuUI.Views
                     {
                         if (item.IsDirectory)
                         {
-                            // SftpClient.DeleteDirectory chỉ xóa được thư mục rỗng — fallback rm -rf qua SSH.
+                            // SftpClient.DeleteDirectory chỉ xóa được thư mục rỗng — fallback xóa đệ quy qua SSH (Linux rm -rf / Windows Remove-Item).
                             try { _sftpClient!.DeleteDirectory(item.FullName); }
                             catch
                             {
-                                // Q14: fallback rm -rf phải báo lỗi nếu thất bại, không nuốt im lặng
+                                // Q14: fallback xóa đệ quy phải báo lỗi nếu thất bại, không nuốt im lặng
                                 try
                                 {
-                                    using var ssh = new SshClient(_sshHost, _sshPort, _sshUser, _sshPassword);
+                                    using var ssh = SshClientFactory.CreateSsh(_sshHost, _sshPort, _sshUser, _sshPassword);
                                     ssh.Connect();
-                                    using var cmd = ssh.CreateCommand($"rm -rf {ShQuote(item.FullName)}");
+                                    string deleteCmdText = BuildRecursiveDeleteCommand(item.FullName);
+                                    using var cmd = ssh.CreateCommand(deleteCmdText);
                                     cmd.Execute();
                                     string err = (cmd.Error ?? "").Trim();
                                     if (cmd.ExitStatus != 0)
-                                        failures.Add($"{item.FullName}: {(string.IsNullOrEmpty(err) ? $"rm -rf exit {cmd.ExitStatus}" : err)}");
+                                        failures.Add($"{item.FullName}: {(string.IsNullOrEmpty(err) ? $"delete exit {cmd.ExitStatus}" : err)}");
                                     ssh.Disconnect();
                                 }
                                 catch (Exception sshEx)
@@ -750,18 +1110,18 @@ namespace IPGS.RemoteControl.CcuUI.Views
 
                 if (failures.Count == 0)
                 {
-                    SetStatus("🎉 Đã xóa thành công!", false, true);
+                    SetStatus("Đã xóa thành công!", false, true);
                 }
                 else
                 {
-                    SetStatus($"⚠️ Xóa xong nhưng {failures.Count}/{items.Count} mục bị lỗi (xem log).", true);
-                    Log("❌ Các mục xóa thất bại:\n" + string.Join("\n", failures));
+                    SetStatus($"Xóa xong nhưng {failures.Count}/{items.Count} mục bị lỗi (xem log).", true);
+                    Log("Các mục xóa thất bại:\n" + string.Join("\n", failures));
                 }
                 await LoadDirectoryAsync(currentPath);
             }
             catch (Exception ex)
             {
-                SetStatus($"❌ Lỗi xóa file: {ex.Message}", true);
+                SetStatus($"Lỗi xóa file: {ex.Message}", true);
             }
         }
     }
