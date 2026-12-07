@@ -1,6 +1,8 @@
 # [BUG-001] Gãy 2 ca Regression (`C12-Lubuntu`) sau merge `origin/tamth` do thiếu rule `.gitattributes` làm Git Windows (`core.autocrlf=true`) chuyển script đóng gói sang CRLF
 
 - **Ngày ghi nhận:** 2026-12-07 15:05
+- **Ngày xác minh & đóng (Re-Verified):** 2026-12-07 15:17
+- **Trạng thái:** ✅ **VERIFIED & CLOSED** (Bản vá commit `3fbe13e` của Senior Developer — Tech Lead `APPROVED` & QA Engineer Re-Verified `100% PASS`)
 - **Người ghi nhận:** QA Engineer (L5) — Bước 2.1 (`PLAN-merge-tamth-standardize-branches-2026-12-07`)
 - **Severity:** High | **Priority:** P1 (Chặn cổng Quality Gate trước khi phân nhánh & push `origin`)
 - **Môi trường:** Windows (`core.autocrlf = true`) | `.NET SDK` (`net8.0` / `net9.0`) | Nhánh `main` tại Merge Commit `29ec333` (hợp nhất `origin/tamth` `b96a208`)
@@ -88,3 +90,16 @@ Do thiếu quy tắc `.gitattributes` đồng bộ cho `scripts/lubuntu-kiosk/*.
      - `BatchFiles_ArePureAscii_WithCrlf`
      - `LubuntuKioskScripts_SupportSkipEnvVars_AndVerifyLxqtPanelWithLfOnly`
      - Lưu ý: Nếu áp dụng `*.sh text eol=lf` toàn repo làm toàn bộ 13 case của `ShellScript_UsesLfLineEndings_AndNoBom` (`D-LNX-01`, đang gắn `[Trait("Status", "KnownDefect")]`) chuyển sang PASS 100%, cần đối chiếu quy ước tại `docs/testing/TEST-CATALOG.md` §1 & §3 để gỡ nhãn `KnownDefect` (nâng lên test hồi quy chính thức) hoặc cập nhật đồng bộ catalog.
+
+---
+
+## 5. Kết quả Khắc phục & Tái Xác Minh Độc Lập (QA Re-Verification — `VERIFIED & CLOSED`)
+
+- **Bản vá (`3fbe13e` — Senior Developer, được Tech Lead Two-Eyes `APPROVED`):**
+  - Chuẩn hóa `.gitattributes` đối xứng toàn cục (`*.sh`, `*.desktop`, `*.service`, `*.py` ép `text eol=lf`; `*.ps1`, `*.bat`, `*.cmd`, `*.ini`, `*.xml` ép `text eol=crlf`), đồng bộ working tree, gỡ nhãn `[Trait("Status", "KnownDefect")]` cho `ShellScript_UsesLfLineEndings_AndNoBom` (đóng dứt điểm `D-LNX-01`), cập nhật `TEST-CATALOG.md`, `CODE-GRAPH.md` và bổ sung Gotcha `G055`.
+- **Bằng chứng Re-Verification thực nghiệm của QA Engineer (`2026-12-07 15:16`):**
+  - `dotnet build IPGS.RemoteControl.sln --no-incremental`: **PASS (`0 Error(s)`, `7 Warning(s)` baseline, `23.62 s`)**.
+  - `dotnet build IPGS.RemoteControl.sln -c Release --no-incremental`: **PASS (`0 Error(s)`, `7 Warning(s)` baseline, `20.80 s`)**.
+  - `dotnet test IPGS.RemoteControl.Tests/IPGS.RemoteControl.Tests.csproj --no-build --filter "Status!=KnownDefect"`: **PASS 100% — `Total: 1.219 | Passed: 1.183 | Failed: 0 | Skipped: 36` (`12 s`, `TestResults/qa-step21-reverify-regression.trx`)** — cả 2 ca lỗi `BUG-001` và toàn bộ 13 ca `D-LNX-01` mới nâng lên hồi quy đều PASS tuyệt đối.
+  - `dotnet test IPGS.RemoteControl.Tests/IPGS.RemoteControl.Tests.csproj --no-build --filter "Status=KnownDefect"`: **`Total: 15 | Failed: 15 | Passed: 0 | Skipped: 0` (`10 s`)** — khớp chính xác 15 defect mở còn lại trong `TEST-CATALOG.md`.
+- **Kết luận:** **✅ VERIFIED & CLOSED** — Gỡ bỏ chốt chặn VETO Bước 2.1, cấp chứng nhận `QA QUALITY GATE: PASSED`.

@@ -32,7 +32,7 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 ### Phase 2: Kiểm Chứng Thực Nghiệm Build & Unit/Integration Tests (Quality Gate)
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 2.1 | Thực thi kiểm chứng `dotnet build --no-incremental` và `dotnet test` trên toàn bộ Solution sau merge — chốt chặn bắt buộc 100% PASS trước khi phân nhánh & push lên `origin` | qa-engineer | 🛑 | `steps/STEP-2.1-qa-build-and-test-verification.md` | 2026-12-07 15:05 (BLOCKED) |
+| 2.1 | Thực thi kiểm chứng `dotnet build --no-incremental` và `dotnet test` trên toàn bộ Solution sau merge — chốt chặn bắt buộc 100% PASS trước khi phân nhánh & push lên `origin` | qa-engineer | ✅ | `steps/STEP-2.1-qa-build-and-test-verification.md` | 2026-12-07 15:17 |
 
 ### Phase 3: Lưu Vết Archive Tags, Quy Hoạch Bộ Nhánh Chuẩn & Nghiệm Thu Remote
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
@@ -43,12 +43,12 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 ## Artifacts dự kiến (tổng)
 - [ ] `docs/plans/PLAN-merge-tamth-standardize-branches-2026-12-07/PLAN-MASTER.md` (+ `.docx`) và bộ 5 tệp `steps/STEP-*.md`
 - [x] Merge commit `--no-ff` (`29ec333`) hợp nhất `origin/tamth` (`b96a208`) vào `main` kèm `.gitignore` đã hợp nhất sạch và thư mục `.gemini` thật từ Git tree
-- [ ] Kết quả thực thi `dotnet build --no-incremental` & `dotnet test` PASS 100% toàn Solution (bao gồm `ArmDrmAgent`, `WinAgent` và toàn bộ test suites)
+- [x] Kết quả thực thi `dotnet build --no-incremental` & `dotnet test` PASS 100% toàn Solution (bao gồm `ArmDrmAgent`, `WinAgent` và toàn bộ test suites)
 - [ ] Bộ tags lưu vết `archive/*` trên `origin` cho toàn bộ nhánh lịch sử trước khi dọn dẹp
 - [ ] Cấu trúc 4 nhánh chuẩn sạch trên cả Local & `origin`: `main`, `staging`, `develop`, `feat/wayland` (kèm biên bản đối soát `git ls-remote`)
 
 ## Blockers
-- **🛑 Bước 2.1 BLOCKED bởi QA Engineer (Rule R5 — `BUG-001`):** Build toàn Solution (7 projects) đạt `0 Error(s)` ở cả `Debug --no-incremental` (`32.57 s`) và `Release --no-incremental` (`40.53 s`), nhưng bộ kiểm thử hồi quy `Status!=KnownDefect` trượt **2/1.206 ca** (`1.168 Passed, 2 Failed, 36 Skipped`) tại cụm `C12-Lubuntu` (`LubuntuKioskScripts_SupportSkipEnvVars_AndVerifyLxqtPanelWithLfOnly` và `BundledScripts_AreIdenticalToSourceScripts`). Nguyên nhân gốc: blob SHA-1 trong `HEAD` khớp 100% (`i/lf`), nhưng `.gitattributes` mới chỉ có `scripts/linux-kiosk/*.sh text eol=lf` (thiếu `lubuntu-kiosk/*.sh` và `IPGS.RemoteControl.CcuUI/Resources/scripts/**`) làm Git Windows (`core.autocrlf=true`) checkout ra `w/crlf`. Cần `Senior Developer` bổ sung `.gitattributes` + đồng bộ EOL working tree → `Tech Lead` review → `QA Engineer` chạy lại Bước 2.1 đạt `0 Failed` trước khi sang Bước 3.1. Chi tiết: `docs/bugs/BUG-001-merge-crlf-script-packaging-2026-12-07.md`.
+Không có (`BUG-001` & `D-LNX-01` phát hiện ở Vòng 1 Bước 2.1 đã được khắc phục dứt điểm tại `3fbe13e` và Re-Verified `100% PASS` lúc `2026-12-07 15:17`)
 
 ## Quyết định / Ghi chú tổng
 - **Xử lý an toàn Junction `.gemini`:** Đã dùng `cmd /c rmdir .gemini` để tháo điểm nối Junction trên Windows mà không đụng chạm dữ liệu đích và chạy `git checkout HEAD -- .gemini` để khôi phục hoàn chỉnh thư mục `.gemini` thật từ Git tree; Bước 1.1 tiếp tục giám sát đảm bảo `.gemini` nguyên vẹn xuyên suốt quá trình merge.
@@ -62,6 +62,7 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 | 2026-12-07 | Hoàn thành Bước 1.1: rà soát 17 commits `origin/tamth`, thực thi `git merge origin/tamth --no-ff` (`29ec333`), hợp nhất Union Preserve `.gitignore`, xác nhận đủ 7 projects (`dotnet build` 0 lỗi) + bảo toàn 100% tài liệu `docs/architecture/01..04_*` | senior-developer |
 | 2026-12-07 | Hoàn thành Bước 1.2: Two-Eyes Merge Review cấp phán quyết `APPROVED` cho Merge Commit `29ec333` (0 lệch code `origin/tamth`, bảo toàn 100% 27 tệp `docs/architecture/*` & 7 projects `.sln`), bàn giao chỉ dẫn Quality Gate cho QA Engineer | tech-lead |
 | 2026-12-07 | Thực thi Bước 2.1 (Empirical QA Gate): Build `Debug` & `Release` `--no-incremental` đạt `0 Error(s)` (7/7 projects), nhưng Regression `Status!=KnownDefect` phát hiện `2 Failed / 1.206 Total` (`C12-Lubuntu` lệch CRLF do thiếu rule `.gitattributes` dưới `core.autocrlf=true`) → lập `BUG-001` và kích hoạt **BLOCK (Rule R5)** trước Bước 3.1 | qa-engineer |
+| 2026-12-07 | Hoàn thành Re-Verification Bước 2.1 sau bản vá `3fbe13e`: Build `Debug` (`23.62 s`) & `Release` (`20.80 s`) đạt `0 Error(s)`; Regression `Status!=KnownDefect` đạt **`1.183 Passed, 0 Failed, 36 Skipped / 1.219 Total`** (`KnownDefect`: `15/15`); đóng `BUG-001` (`VERIFIED & CLOSED`) và cấp chứng nhận **`QA QUALITY GATE: PASSED`** mở chốt chặn sang Bước 3.1 | qa-engineer |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
