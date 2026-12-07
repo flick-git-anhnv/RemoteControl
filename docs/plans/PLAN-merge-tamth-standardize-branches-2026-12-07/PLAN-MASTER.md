@@ -26,7 +26,7 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 ### Phase 1: Khôi phục `.gemini`, Hợp nhất `origin/tamth` vào `main` & Code/Merge Review
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
-| 1.1 | Kiểm tra thư mục `.gemini` thật từ Git tree; rà soát chi tiết 17 commits của `origin/tamth`; chạy `git merge origin/tamth --no-ff` vào `main` và hợp nhất `.gitignore` bảo toàn 100% code `tamth` + tài liệu `main` | senior-developer | ⬜ | `steps/STEP-1.1-restore-gemini-and-merge-tamth.md` | — |
+| 1.1 | Kiểm tra thư mục `.gemini` thật từ Git tree; rà soát chi tiết 17 commits của `origin/tamth`; chạy `git merge origin/tamth --no-ff` vào `main` và hợp nhất `.gitignore` bảo toàn 100% code `tamth` + tài liệu `main` | senior-developer | ✅ | `steps/STEP-1.1-restore-gemini-and-merge-tamth.md` | 2026-12-07 14:52 |
 | 1.2 | Code & Merge Review (Two-Eyes Principle): đối chiếu `.sln`, cấu trúc các project mới (`ArmDrmAgent`, `WinAgent`), `.gemini/shared/GOTCHAS.md` và độ toàn vẹn của bộ tài liệu kiến trúc `docs/architecture/01..04_*` | tech-lead | ⬜ | `steps/STEP-1.2-tech-lead-merge-review.md` | — |
 
 ### Phase 2: Kiểm Chứng Thực Nghiệm Build & Unit/Integration Tests (Quality Gate)
@@ -42,7 +42,7 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 
 ## Artifacts dự kiến (tổng)
 - [ ] `docs/plans/PLAN-merge-tamth-standardize-branches-2026-12-07/PLAN-MASTER.md` (+ `.docx`) và bộ 5 tệp `steps/STEP-*.md`
-- [ ] Merge commit `--no-ff` hợp nhất `origin/tamth` (`b96a208`) vào `main` kèm `.gitignore` đã hợp nhất sạch và thư mục `.gemini` thật từ Git tree
+- [x] Merge commit `--no-ff` (`29ec333`) hợp nhất `origin/tamth` (`b96a208`) vào `main` kèm `.gitignore` đã hợp nhất sạch và thư mục `.gemini` thật từ Git tree
 - [ ] Kết quả thực thi `dotnet build --no-incremental` & `dotnet test` PASS 100% toàn Solution (bao gồm `ArmDrmAgent`, `WinAgent` và toàn bộ test suites)
 - [ ] Bộ tags lưu vết `archive/*` trên `origin` cho toàn bộ nhánh lịch sử trước khi dọn dẹp
 - [ ] Cấu trúc 4 nhánh chuẩn sạch trên cả Local & `origin`: `main`, `staging`, `develop`, `feat/wayland` (kèm biên bản đối soát `git ls-remote`)
@@ -59,6 +59,7 @@ Không có
 | Ngày | Cập nhật | Agent |
 |------|----------|-------|
 | 2026-12-07 | Khởi tạo và kích hoạt (`status: active`) PLAN-MASTER sau khi User xác nhận "ok", tháo Junction `.gemini` đứt đích và khôi phục `.gemini` thật từ Git tree | task-planner |
+| 2026-12-07 | Hoàn thành Bước 1.1: rà soát 17 commits `origin/tamth`, thực thi `git merge origin/tamth --no-ff` (`29ec333`), hợp nhất Union Preserve `.gitignore`, xác nhận đủ 7 projects (`dotnet build` 0 lỗi) + bảo toàn 100% tài liệu `docs/architecture/01..04_*` | senior-developer |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
