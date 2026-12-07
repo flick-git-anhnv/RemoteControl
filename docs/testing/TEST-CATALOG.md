@@ -1,8 +1,8 @@
 # TEST CATALOG — IPGS.RemoteControl (tổ chức theo cụm defect)
 
-> Cập nhật: 2026-12-03 (cập nhật cụm `C07-Kiosk` theo `PLAN-kiosk-display-rotation-config-2026-12-03`) · Dự án test: `IPGS.RemoteControl.Tests` (xUnit, net9.0)
-> Lượt chạy regression gần nhất (`Status!=KnownDefect`, offline): **1.206 case — 1.170 đạt, 0 trượt, 36 bỏ qua** (`Cluster=C07-Kiosk`: **82 đạt, 0 trượt**; `Cluster=C09-CcuUI`: **127 đạt, 0 trượt**; `Cluster=C06-ProvisioningInstall`: **212 đạt, 0 trượt**; `Cluster=C14-ArmDrm`: **28 đạt, 0 trượt**; `Cluster=C03-AgentStreaming&Status!=KnownDefect`: **72 đạt, 0 trượt**).
-> Lưu ý: Bảng chi tiết §2 dưới đây giữ mốc nền trước đó cho các cụm chưa kiểm đếm lại (`C01`–`C02`, `C04`–`C05`, `C10`–`C12`); các cụm **`C03-AgentStreaming` (`77` case: `72` đạt + `5` KnownDefect)**, **`C06-ProvisioningInstall` (`212` case `Status!=KnownDefect` / `215` tổng cụm)**, **`C07-Kiosk` (`82` case)**, **`C08-DeviceMgmt` (`65` case)**, **`C09-CcuUI` (`127` case)**, **`C13-E2E` (`36` case / 4 target)** và **`C14-ArmDrm` (`28` case)** đã được đồng bộ số liệu thực tế (tổng `Status!=KnownDefect` ngày 2026-12-03 là **1.206** case: `1.170` Passed + `36` Skipped).
+> Cập nhật: 2026-12-07 (chuẩn hóa `.gitattributes` & đóng `D-LNX-01` / `BUG-001` cho cụm `C12-Lubuntu`) · Dự án test: `IPGS.RemoteControl.Tests` (xUnit, net9.0)
+> Lượt chạy regression gần nhất (`Status!=KnownDefect`, offline): **1.219 case — 1.183 đạt, 0 trượt, 36 bỏ qua** (`Cluster=C12-Lubuntu`: **24 đạt, 0 trượt**; `Cluster=C07-Kiosk`: **82 đạt, 0 trượt**; `Cluster=C09-CcuUI`: **127 đạt, 0 trượt**; `Cluster=C06-ProvisioningInstall`: **212 đạt, 0 trượt**; `Cluster=C14-ArmDrm`: **28 đạt, 0 trượt**; `Cluster=C03-AgentStreaming&Status!=KnownDefect`: **72 đạt, 0 trượt**).
+> Lưu ý: Bảng chi tiết §2 dưới đây giữ mốc nền trước đó cho các cụm chưa kiểm đếm lại (`C01`–`C02`, `C04`–`C05`, `C10`–`C11`); các cụm **`C03-AgentStreaming` (`77` case: `72` đạt + `5` KnownDefect)**, **`C06-ProvisioningInstall` (`212` case `Status!=KnownDefect` / `215` tổng cụm)**, **`C07-Kiosk` (`82` case)**, **`C08-DeviceMgmt` (`65` case)**, **`C09-CcuUI` (`127` case)**, **`C12-Lubuntu` (`24` case, 0 KnownDefect sau khi đóng `D-LNX-01`)**, **`C13-E2E` (`36` case / 4 target)** và **`C14-ArmDrm` (`28` case)** đã được đồng bộ số liệu thực tế (tổng `Status!=KnownDefect` ngày 2026-12-07 là **1.219** case: `1.183` Passed + `36` Skipped).
 
 ## 1. Triết lý & cách dùng
 
@@ -41,10 +41,10 @@ Lưu ý:
 | **C09-CcuUI** | `ComputerEditWindow` (`ValidateHostDuplicate`), `BulkAddComputersWindow` (`ClearMessage`, quét/lọc/đánh số), `ConnectionEntryWindow` (bắt buộc tick chọn thiết bị), `MultiRemoteWindow` (Auto-Grid, ô trống, kéo thả đổi chỗ / kéo máy vào, lưới đầy tự mở rộng, scroll/viewport, custom dim clamp, sidebar search/filter), `RemoteScreenViewModel` (Uniform stretch, cleanup), lặp phím Delete, ẩn con trỏ, hook phím hệ thống, ghi phiên AVI | 127 | 0 | 0 | Thấp |
 | **C10-Windows** | WinAgent: bảng phím (2 chế độ) đối chiếu với phím CCU gửi, toạ độ chuột nhiều màn hình; `install-win-agent.ps1`, script golden image/USB | 275 | 0 | 0 | Cao |
 | **C11-Ubuntu** | Tắt Wayland (GDM), bộ cài tay, tham số kiosk GNOME khớp CCU, keysym X11 hợp lệ | 15 | 1 | 0 | Cao |
-| **C12-Lubuntu** | Script kiosk Lubuntu (SDDM/Openbox/LXQt), tham số khớp CCU, bộ cài tay; định dạng mọi script đóng gói (LF/BOM/ASCII, bản Resources = bản nguồn) | 21 | 8 | 0 | Cao |
+| **C12-Lubuntu** | Script kiosk Lubuntu (SDDM/Openbox/LXQt), tham số khớp CCU, bộ cài tay; định dạng mọi script đóng gói (LF/BOM/ASCII, bản Resources = bản nguồn) | 24 | 0 | 0 | Cao |
 | **C13-E2E** | 9 kịch bản × 4 target trên máy thật (`Windows`, `Ubuntu`, `Lubuntu`, `ArmDrm`): TLS, khung hình, FPS/RTT, clipboard, file, SysInfo/màn hình, che màn hình, sai token, kết nối lại | 36 | 0 | 36 | — |
 | **C14-ArmDrm** | `ArmDrmAgentTests`: `DrmPixelConverter` (RGB + `NV12`/`NV21` `AdvSimd` NEON & 4× `ulong`, 1:1 fast-paths, staging, clipping), `DrmScreenCapturer` (`_yuvWorkerThread` overlap, sorting, fast-path, ABI `libdrm`), `ArmDrmTurboJpegEncoder`, `ArmDrmPipelinedBroadcaster`, `evdev`, `NoopKeyboardInjector`, platform/clipboard/privacy/loopback | 28 | 0 | 0 | **Cao** |
-| | **Tổng (bảng cụm §2)** | **1.015** | **23** | **36** | |
+| | **Tổng (bảng cụm §2)** | **1.018** | **15** | **36** | |
 
 ## 3. Defect đang mở (test trượt có chủ đích — `Status=KnownDefect`)
 
@@ -60,7 +60,9 @@ Lưu ý:
 | **D-FT-01** | C05 | Trung bình | Truyền file (dùng chung cho WinAgent) không chặn tên thiết bị Windows `CON/NUL/AUX/PRN/COM1-9/LPT1-9`. | `SanitizePath_RejectsWindowsReservedDeviceNames` (5) | Từ chối các tên này (không phân biệt hoa/thường, kể cả có đuôi). |
 | **D-FT-02** | C05 | Trung bình | CCU tải file không chặn dữ liệu vượt kích thước khai báo → agent lỗi/độc ghi vô hạn lên ổ máy remote; thiếu FileEnd thì treo mãi. | `Download_MoreBytesThanDeclared_FailsImmediately_AndDeletesPartialFile` | So `Received` với `Size` mỗi chunk, vượt là huỷ + xoá file dở. |
 | **D-UBU-01** | C11 | Trung bình | Bộ cài tay `setup-zcu-agent.sh` (Ubuntu) **không tắt Wayland**, trong khi Ubuntu 22.04 mặc định Wayland và agent từ chối chạy (thông báo lỗi của agent lại nói script này tự làm). | `ManualSetupScript_Ubuntu_DisablesWaylandInGdm` | Thêm bước `WaylandEnable=false` vào `/etc/gdm3/custom.conf` như bộ cài CCU. |
-| **D-LNX-01** | C12 | Trung bình | 8 file `.sh` trong gói CCU xuống dòng **CRLF** (`.gitattributes` chỉ ép LF cho `linux-kiosk`). Kiosk deploy qua CCU tự đổi nên không sao, nhưng script dùng tay (`setup-zcu-agent.sh` Ubuntu/Lubuntu, `lubuntu-kiosk/*.sh`, `build-deb.sh`, `review-package.sh`) lỗi `$'\r': command not found`. | `ShellScript_UsesLfLineEndings_AndNoBom` (8 file) | `.gitattributes`: `*.sh text eol=lf` + `git add --renormalize .` |
+
+> **Defect đã đóng & nâng lên hồi quy chính thức:**
+> - **D-LNX-01** (`C12-Lubuntu`, đóng ngày 2026-12-07 — `BUG-001` / `G055`): Đã chuẩn hóa `.gitattributes` đối xứng toàn repo (`*.sh`, `*.desktop`, `*.service`, `*.py` → `text eol=lf`; `*.ps1`, `*.bat`, `*.cmd`, `*.ini`, `*.xml` → `text eol=crlf`), gỡ `[Trait("Status", "KnownDefect")]` trên `ShellScript_UsesLfLineEndings_AndNoBom` và nâng toàn bộ 13 case `.sh` lên tập Regression chính thức (`Status!=KnownDefect`).
 
 ## 4. Danh sách test case theo cụm
 
@@ -733,7 +735,7 @@ Ký hiệu: 🆕 thêm ngày 2026-11-18 · ❌ đang trượt (defect §3) · �
 **ScriptPackagingTests** 🆕 — `OsScriptTests.cs` — 4 hàm / 16 case
 
 - `BundledScripts_AreIdenticalToSourceScripts`
-- ❌ `ShellScript_UsesLfLineEndings_AndNoBom` (13)
+- `ShellScript_UsesLfLineEndings_AndNoBom` (13 — đã đóng `D-LNX-01` ngày 2026-12-07, nâng lên Regression chính thức)
 - `PowerShellScriptsWithVietnamese_HaveUtf8Bom_ForWindowsPowerShell51` (2026-11-25: quét cả `scripts\` nguồn + gói CCU)
 - `BatchFiles_AreAsciiOnly` (2026-11-25: quét cả `scripts\` nguồn + gói CCU)
 

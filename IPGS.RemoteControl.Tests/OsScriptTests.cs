@@ -401,12 +401,11 @@ public class ScriptPackagingTests
     }
 
     /// <summary>
-    /// DEFECT D-LNX-01: nhiều file .sh trong gói CCU có xuống dòng CRLF (.gitattributes chỉ ép LF cho scripts/linux-kiosk).
-    /// Kiosk upload qua CCU thì đã tự đổi CRLF→LF, nhưng các script dùng tay (setup-zcu-agent.sh cho Ubuntu/Lubuntu,
-    /// lubuntu-kiosk/*.sh chạy tay, build-deb.sh) mang sang máy Linux sẽ lỗi "$'\r': command not found".
+    /// Hồi quy D-LNX-01 (đã fix qua .gitattributes *.sh text eol=lf — BUG-001 / G055): toàn bộ 13 file .sh trong gói CCU
+    /// bắt buộc dùng xuống dòng LF thuần, không có UTF-8 BOM và bắt đầu bằng shebang #! để chạy trực tiếp trên Linux
+    /// (setup-zcu-agent.sh Ubuntu/Lubuntu, lubuntu-kiosk/*.sh, linux-kiosk/*.sh, linux-deb/*.sh, review-package.sh).
     /// </summary>
     [Theory]
-    [Trait("Status", "KnownDefect")]
     [MemberData(nameof(BundledShellScripts))]
     public void ShellScript_UsesLfLineEndings_AndNoBom(string rel)
     {

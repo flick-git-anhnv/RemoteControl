@@ -66,6 +66,7 @@
 | G052 | "Cài lại remote" / restart agent trên Lubuntu headless làm cửa sổ remote đen tới khi reboot: `pcmanfm-qt --desktop` + `lxqt-panel` do agent bật lại nằm trong cgroup `ipgs-remote-agent.service` nên bị systemd giết theo | 2026-11-26 |
 | G053 | Linux `/proc/<pid>/comm` cắt tên tiến trình còn 15 ký tự (`TASK_COMM_LEN=16`) khiến `pkill -x lxqt-globalkeysd` / `pgrep -x lxqt-globalkeysd` (16 ký tự) luôn trượt 0 match | 2026-11-26 |
 | G054 | Bật lại `lxqt-panel` / `lxqt-globalkeysd` / `pcmanfm-qt` từ SSH hoặc `ZcuAgent` thiếu `XDG_CONFIG_DIRS` / `XDG_DATA_DIRS` / `XDG_MENU_PREFIX=lxqt-` làm panel mất config Lubuntu và `mainmenu` báo thiếu `lxqt-applications.menu` | 2026-11-27 |
+| G055 | Lệch EOL `w/lf` vs `w/crlf` giữa `scripts/` và `CcuUI/Resources/scripts/` trên Windows `core.autocrlf=true` khi `.gitattributes` chỉ khai báo 1 chiều | 2026-12-07 |
 
 ---
 
@@ -1506,3 +1507,28 @@ Các biến `XDG_CONFIG_DIRS` (`/etc/xdg/xdg-Lubuntu:/etc/xdg`), `XDG_DATA_DIRS`
 Nạp an toàn dưới `set -e` (không dùng `eval`, luôn double-quote `export "${k}=${v}"` + `|| true`) cả 7 biến trên từ `systemctl --user show-environment 2>/dev/null || true` kèm fallback `export XDG_MENU_PREFIX="${XDG_MENU_PREFIX:-lxqt-}"` trong `_x11_env_init()` (`1-install-software.sh`, `2-configure-system.sh`), `HeadlessResolutionAdapter.BuildX11AndDbusEnvPrelude()`, và `LxqtShellRestorer.BuildRestoreCommand()`.
 
 **Lần đầu gặp:** WF-BUGFIX / `PLAN-fix-lxqt-xdg-env-2026-11-27` (2026-11-27)
+
+---
+
+## G055 — Lệch EOL `w/lf` vs `w/crlf` giữa `scripts/` và `CcuUI/Resources/scripts/` trên Windows `core.autocrlf=true` khi `.gitattributes` chỉ khai báo 1 chiều
+
+**Ngày phát hiện:** 2026-12-07
+**Môi trường:** Git for Windows (`core.autocrlf=true`), `.gitattributes`, `scripts/**` ↔ `IPGS.RemoteControl.CcuUI/Resources/scripts/**`, `IPGS.RemoteControl.Tests/OsScriptTests.cs` (`C12-Lubuntu`)
+
+**Vấn đề:**
+Sau khi `git merge` hoặc `git checkout` nhánh mới trên máy Windows bật `core.autocrlf=true`, mặc dù 100% các cặp tệp giữa `scripts/` và `IPGS.RemoteControl.CcuUI/Resources/scripts/` có cùng mã băm blob SHA-1 (`i/lf`) trong Git object database (`HEAD`), bộ kiểm thử hồi quy `C12-Lubuntu` vẫn gãy 2 ca:
+1. `LubuntuTargetTests.LubuntuKioskScripts_SupportSkipEnvVars_AndVerifyLxqtPanelWithLfOnly` báo `1-install-software.sh chứa CRLF`.
+2. `ScriptPackagingTests.BundledScripts_AreIdenticalToSourceScripts` báo `khác nội dung` trên `linux-kiosk/*.sh`, `linux-deb/build-deb.sh`, `linux-kiosk/Kiosk-Setup.desktop`, `windows-tools/KioskDeployTool.ps1`.
+Ngoài ra, khi build/publish `CcuUI`, các script `.sh` đóng gói kèm theo bị chèn `\r` (`CRLF`), gây lỗi `$'\r': command not found` nếu chạy trực tiếp trên máy Linux đích (`D-LNX-01`).
+
+**Nguyên nhân gốc rễ:**
+1. `.gitattributes` cũ chỉ có duy nhất 1 dòng `scripts/linux-kiosk/*.sh text eol=lf` — áp dụng 1 chiều cho `scripts/linux-kiosk/*.sh` nhưng bỏ sót toàn bộ cây đối xứng `IPGS.RemoteControl.CcuUI/Resources/scripts/**`, bỏ sót `lubuntu-kiosk/*.sh`, `linux-deb/*.sh`, `*.desktop`, `*.py`, `*.ps1`, `*.bat`, `*.cmd`.
+2. Dưới `core.autocrlf=true`, Git ghi `scripts/linux-kiosk/*.sh` ra đĩa là `w/lf`, trong khi `CcuUI/Resources/scripts/linux-kiosk/*.sh` và mọi file `.sh`/`.desktop`/`.ps1` vừa được Git cập nhật khi merge bị chuyển sang `w/crlf` (còn các file ở `scripts/` tồn tại trên đĩa với `w/lf` từ trước merge không bị chạm tới thì giữ nguyên `w/lf`), làm lệch byte trên working tree dù index SHA-1 giống hệt nhau.
+
+**Cách xử lý (ĐÃ XÁC NHẬN HOẠT ĐỘNG):**
+1. Khai báo quy tắc EOL tường minh theo đuôi tệp trong `.gitattributes` gốc để áp dụng đối xứng 100% cho cả `scripts/**`, `IPGS.RemoteControl.CcuUI/Resources/scripts/**` và thư mục gốc trên mọi OS:
+   - Linux / POSIX / Python: `*.sh text eol=lf`, `*.desktop text eol=lf`, `*.service text eol=lf`, `*.py text eol=lf`.
+   - Windows PowerShell / Batch / Config: `*.ps1 text eol=crlf`, `*.bat text eol=crlf`, `*.cmd text eol=crlf`, `*.ini text eol=crlf`, `*.xml text eol=crlf` (Git chỉ chuẩn hóa `\r\n` ↔ `\n`, giữ nguyên 3-byte UTF-8 BOM ở đầu `*.ps1` có tiếng Việt theo G033 và Pure ASCII của `*.bat`/`*.cmd`).
+2. Khi vừa cập nhật `.gitattributes`, `git checkout -- <path>` thông thường có thể bỏ qua các tệp mà stat cache cho là sạch; cần xóa tệp working-tree (`git ls-files scripts IPGS.RemoteControl.CcuUI/Resources/scripts | Remove-Item -Force`) rồi chạy `git checkout -- scripts IPGS.RemoteControl.CcuUI/Resources/scripts` (kèm `git add --renormalize`) và xác nhận bằng `git ls-files --eol`.
+
+**Lần đầu gặp:** WF-BUGFIX / `BUG-001` & `D-LNX-01` tại cổng QA Bước 2.1 của `PLAN-merge-tamth-standardize-branches-2026-12-07` (2026-12-07)
