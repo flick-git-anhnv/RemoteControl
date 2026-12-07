@@ -2,7 +2,7 @@
 task: merge-tamth-standardize-branches
 created: 2026-12-07
 updated: 2026-12-07
-status: active
+status: done
 workflow: WF-DEVOPS + WF-REVIEW-STD
 priority: P1
 ---
@@ -38,14 +38,14 @@ Thực hiện hợp nhất an toàn toàn bộ 17 commits phát triển từ `or
 | # | Bước | Agent | Status | Step file | Hoàn thành lúc |
 |---|------|-------|--------|-----------|-----------------|
 | 3.1 | Gắn tag lưu vết `archive/*` cho toàn bộ nhánh cũ trước khi xóa; khởi tạo đồng bộ `main` + `staging` + `develop` và chuyển `wayland` → `feat/wayland`; xóa các nhánh cũ (`Lubuntu`, `feature/remote-improve-rustdesk`, `improve-v1-remaining`, `research/rustdesk-2026-09-29`, `feat/to-do-app`, `tamth`, `wayland`) ở cả Local & `origin`; push đầy đủ bộ branch chuẩn & `archive/*` tags lên `origin` | devops-engineer | ✅ | `steps/STEP-3.1-archive-tags-and-branch-standardization.md` | 2026-12-07 15:23 |
-| 3.2 | Đối soát độc lập cấu trúc nhánh & tags giữa Local và GitHub Remote (`git ls-remote`), xác nhận trạng thái đồng bộ sạch 100% và ký nghiệm thu | devops-lead | ⬜ | `steps/STEP-3.2-devops-lead-remote-audit-signoff.md` | — |
+| 3.2 | Đối soát độc lập cấu trúc nhánh & tags giữa Local và GitHub Remote (`git ls-remote`), xác nhận trạng thái đồng bộ sạch 100% và ký nghiệm thu | devops-lead | ✅ | `steps/STEP-3.2-devops-lead-remote-audit-signoff.md` | 2026-12-07 15:28 |
 
 ## Artifacts dự kiến (tổng)
-- [ ] `docs/plans/PLAN-merge-tamth-standardize-branches-2026-12-07/PLAN-MASTER.md` (+ `.docx`) và bộ 5 tệp `steps/STEP-*.md`
+- [x] `docs/plans/PLAN-merge-tamth-standardize-branches-2026-12-07/PLAN-MASTER.md` (+ `.docx`) và bộ 5 tệp `steps/STEP-*.md`
 - [x] Merge commit `--no-ff` (`29ec333`) hợp nhất `origin/tamth` (`b96a208`) vào `main` kèm `.gitignore` đã hợp nhất sạch và thư mục `.gemini` thật từ Git tree
 - [x] Kết quả thực thi `dotnet build --no-incremental` & `dotnet test` PASS 100% toàn Solution (bao gồm `ArmDrmAgent`, `WinAgent` và toàn bộ test suites)
 - [x] Bộ tags lưu vết `archive/*` trên `origin` cho toàn bộ nhánh lịch sử trước khi dọn dẹp
-- [ ] Cấu trúc 4 nhánh chuẩn sạch trên cả Local & `origin`: `main`, `staging`, `develop`, `feat/wayland` (kèm biên bản đối soát `git ls-remote`)
+- [x] Cấu trúc 4 nhánh chuẩn sạch trên cả Local & `origin`: `main`, `staging`, `develop`, `feat/wayland` (kèm biên bản đối soát `git ls-remote`)
 
 ## Blockers
 Không có (`BUG-001` & `D-LNX-01` phát hiện ở Vòng 1 Bước 2.1 đã được khắc phục dứt điểm tại `3fbe13e` và Re-Verified `100% PASS` lúc `2026-12-07 15:17`)
@@ -58,12 +58,13 @@ Không có (`BUG-001` & `D-LNX-01` phát hiện ở Vòng 1 Bước 2.1 đã đ�
 ## Lịch sử cập nhật
 | Ngày | Cập nhật | Agent |
 |------|----------|-------|
-| 2026-12-07 | Khởi tạo và kích hoạt (`status: active`) PLAN-MASTER sau khi User xác nhận "ok", tháo Junction `.gemini` đứt đích và khôi phục `.gemini` thật từ Git tree | task-planner |
+| 2026-12-07 | Khởi tạo và kích hoạt (`status: done`) PLAN-MASTER sau khi User xác nhận "ok", tháo Junction `.gemini` đứt đích và khôi phục `.gemini` thật từ Git tree | task-planner |
 | 2026-12-07 | Hoàn thành Bước 1.1: rà soát 17 commits `origin/tamth`, thực thi `git merge origin/tamth --no-ff` (`29ec333`), hợp nhất Union Preserve `.gitignore`, xác nhận đủ 7 projects (`dotnet build` 0 lỗi) + bảo toàn 100% tài liệu `docs/architecture/01..04_*` | senior-developer |
 | 2026-12-07 | Hoàn thành Bước 1.2: Two-Eyes Merge Review cấp phán quyết `APPROVED` cho Merge Commit `29ec333` (0 lệch code `origin/tamth`, bảo toàn 100% 27 tệp `docs/architecture/*` & 7 projects `.sln`), bàn giao chỉ dẫn Quality Gate cho QA Engineer | tech-lead |
 | 2026-12-07 | Thực thi Bước 2.1 (Empirical QA Gate): Build `Debug` & `Release` `--no-incremental` đạt `0 Error(s)` (7/7 projects), nhưng Regression `Status!=KnownDefect` phát hiện `2 Failed / 1.206 Total` (`C12-Lubuntu` lệch CRLF do thiếu rule `.gitattributes` dưới `core.autocrlf=true`) → lập `BUG-001` và kích hoạt **BLOCK (Rule R5)** trước Bước 3.1 | qa-engineer |
 | 2026-12-07 | Hoàn thành Re-Verification Bước 2.1 sau bản vá `3fbe13e`: Build `Debug` (`23.62 s`) & `Release` (`20.80 s`) đạt `0 Error(s)`; Regression `Status!=KnownDefect` đạt **`1.183 Passed, 0 Failed, 36 Skipped / 1.219 Total`** (`KnownDefect`: `15/15`); đóng `BUG-001` (`VERIFIED & CLOSED`) và cấp chứng nhận **`QA QUALITY GATE: PASSED`** mở chốt chặn sang Bước 3.1 | qa-engineer |
 | 2026-12-07 | Hoàn thành Bước 3.1: tạo & push 7 annotated tags `archive/*` lên `origin` (verify `git ls-remote --tags` trước khi xóa nhánh), chuyển `wayland` → `feat/wayland` (`b947215`), xóa sạch nhánh cũ ở Local & `origin` (`git fetch --prune origin`), khởi tạo và push đồng bộ 100% cùng SHA cho `main`, `staging`, `develop` lên `origin` | devops-engineer |
+| 2026-12-07 | Hoàn thành Bước 3.2 (`APPROVED & SIGNED-OFF`): đối soát độc lập `git ls-remote --heads --tags origin` & `git branch -a -vv` khớp 100% 4 nhánh chuẩn + 8 annotated tags (`7 archive/*` + `V1.0.0`), đóng kế hoạch (`status: done`), xuất bản `.docx` và đồng bộ hội tụ `main == staging == develop` trên Local & `origin` | devops-lead |
 
 ---
 **Status icons:** ⬜ Todo | 🔄 In Progress | ✅ Done | 🛑 Blocked | ⏭️ Skipped
