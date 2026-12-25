@@ -69,9 +69,9 @@ sequenceDiagram
     TL->>DOCR: Bàn giao bộ tài liệu SDLC để kiểm soát chất lượng
     DOCR->>DOCR: Thẩm định 5 trục (nội dung, template, format, ảnh app thật/headless, xuất bản R1)
     DOCR->>QAL: Cấp báo cáo DOC-REVIEW đạt chuẩn APPROVED
-    QAL->>QAL: Hoàn tất TSR (14_TSR) + Đối soát RTM (13_RTM) 100%
+    QAL->>QAL: Hoàn tất TSR (13_TSR) + Đối soát RTM (05_RTM) 100%
     QAL->>EM: Sign-off chất lượng (kèm kết quả UX-Reflection và Doc-Review)
-    Note over DOL,DO: Check Document Quality Gate (07_Deployment, 15_RN, 16_User_Manual, 17_Admin_Guide) -> OK
+    Note over DOL,DO: Check Document Quality Gate (14_Deployment, 15_RN, 16_User_Manual, 17_Admin_Guide) -> OK
     EM->>DOL: Yêu cầu deploy production
     DOL->>DO: Deploy production
     DO->>DOL: Deploy success, monitor OK

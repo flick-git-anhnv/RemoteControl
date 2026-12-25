@@ -220,7 +220,6 @@ Bước 8  → SENIOR DEVELOPER     : Code phần phức tạp, mentor junior �
 Bước 9  → JUNIOR DEVELOPER     : Code phần CRUD/UI đơn giản theo spec — dùng `/tdd` cho feature mới có test
 Bước 10 → TECH LEAD            : Code review cuối, merge decision
   > **Yêu cầu trước Bước 10:** Senior/Junior Developer PHẢI chạy `/verify-pr` và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ mở review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
-  > **[BẮT BUỘC — Rule R16 (§15.6)]:** Senior/Junior Developer PHẢI kiểm tra toàn bộ test case liên quan đến code vừa sửa, cập nhật test lỗi thời, bổ sung test cho behavior/edge case mới và chạy test liên quan + regression PASS trước khi nộp `/verify-pr` cho Tech Lead review.
   > **[BẮT BUỘC — Document Quality Gate §15.5]:** Senior/Junior Developer PHẢI chạy `/check-docs --workflow WF-FEATURE --strict` và đính kèm kết quả vào mục 6 của VERIFICATION REPORT. Thiếu hoặc lệch pha tài liệu SDLC (>14 ngày) → BLOCK merge.
   > **[CÓ ĐIỀU KIỆN — nếu project đã cài `graphify`, xem §17.6]:** Senior/Junior Developer PHẢI chạy `graphify update --diff` ngay sau khi code xong (trước `/verify-pr`), rồi bổ sung thủ công phần mô tả nghiệp vụ + Confidence labels vào CODE-GRAPH.md.
 Bước 10a → TECH LEAD           : [CÓ ĐIỀU KIỆN — nếu đụng auth/payment/DB schema/dữ liệu nhạy cảm] Chạy skill `security-audit-stride` (OWASP + STRIDE), BLOCK merge nếu Fail nhóm rủi ro cao
@@ -229,11 +228,11 @@ Bước 10b → UX-UI REFLECTION    : [CÓ ĐIỀU KIỆN — nếu feature có 
 Bước 10c → DOCUMENTATION REVIEWER : [BẮT BUỘC — Document Quality Gate §15.5] Thẩm định độc lập 5 trục đối với toàn bộ tài liệu SDLC được tạo mới hoặc cập nhật; cấp báo cáo DOC-REVIEW; BLOCK nếu còn lỗi Critical hoặc thiếu ảnh app thật/headless
 Bước 11 → QA ENGINEER          : Thực thi test plan, log bug
 Bước 12 → QA LEAD              : Sign-off chất lượng, veto nếu còn P0/P1 hoặc tài liệu SDLC chưa đạt chuẩn DOC-REVIEW
-  > **Yêu cầu trước Bước 12:** QA Lead PHẢI hoàn tất `14_TSR` (Test Summary Report), đối soát `13_RTM` bao phủ 100% và kiểm tra kết quả thẩm định APPROVED từ Documentation Reviewer trước khi ký duyệt sign-off.
+  > **Yêu cầu trước Bước 12:** QA Lead PHẢI hoàn tất `13_TSR` (Test Summary Report), đối soát `05_RTM` bao phủ 100% và kiểm tra kết quả thẩm định APPROVED từ Documentation Reviewer trước khi ký duyệt sign-off.
 Bước 13 → DEVOPS ENGINEER      : Deploy lên staging
 Bước 14 → DEVOPS LEAD          : Approve staging, verify smoke test
 Bước 15 → DEVOPS LEAD          : Approve và deploy production, monitor
-  > **Yêu cầu trước Bước 15:** DevOps Lead PHẢI kiểm tra Document Quality Gate: bộ tài liệu triển khai `07_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide` phải có trạng thái OK trước khi deploy production.
+  > **Yêu cầu trước Bước 15:** DevOps Lead PHẢI kiểm tra Document Quality Gate: bộ tài liệu triển khai `14_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide` phải có trạng thái OK trước khi deploy production.
 ```
 
 **Điều kiện bỏ qua Bước 9 (Junior Dev):** Không có task phù hợp cấp Junior, hoặc deadline quá gấp.
@@ -248,7 +247,7 @@ Bước 15 → DEVOPS LEAD          : Approve và deploy production, monitor
 Bước 1 → QA ENGINEER / SENIOR DEV : Reproduce bug, xác định root cause, tạo BUG report — dùng `/diagnosing-bugs` (`.gemini/commands/diagnosing-bugs.md`) khi bug khó reproduce hoặc root cause chưa rõ
 Bước 2 → SENIOR DEVELOPER         : Viết fix, tạo PR với mô tả rõ
 Bước 3 → TECH LEAD                : Review PR, approve hoặc request changes
-  > **Yêu cầu trước Bước 3:** Senior Developer PHẢI chạy `/verify-pr` (bao gồm `/check-docs --workflow WF-BUGFIX --strict` và kiểm tra/cập nhật test case liên quan theo **Rule R16 (§15.6)**) và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
+  > **Yêu cầu trước Bước 3:** Senior Developer PHẢI chạy `/verify-pr` (bao gồm `/check-docs --workflow WF-BUGFIX --strict`) và đính kèm VERIFICATION REPORT vào PR description. Tech Lead chỉ review khi report toàn PASS. (`.gemini/commands/verify-pr.md`)
   > **[CÓ ĐIỀU KIỆN — nếu project đã cài `graphify`, xem §17.6]:** Senior Developer PHẢI chạy `graphify update --diff` ngay sau khi fix xong (trước `/verify-pr`), rồi bổ sung thủ công phần mô tả nghiệp vụ + Confidence labels vào CODE-GRAPH.md.
 Bước 3b → UX-UI REFLECTION        : [CÓ ĐIỀU KIỆN — nếu fix có đổi giao diện] Khảo sát app thật / Headless, phản biện trực quan & logic hiển thị, verify bản sửa trước khi QA verify
 Bước 4 → QA ENGINEER              : Verify fix trên staging, regression test
@@ -376,7 +375,6 @@ Bước 3 → QA ENGINEER : Viết test case chi tiết, automation script
 ```
 Bước 1 → SENIOR DEVELOPER : Viết fix khẩn (không quá 2h), tạo PR
 Bước 2 → TECH LEAD        : Review nhanh (không quá 30 phút)
-  > **Yêu cầu trước Bước 2 (Rule R16 — §15.6):** Senior Developer PHẢI kiểm tra & cập nhật test case liên quan đến phần code vừa sửa trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 2b → UX-UI REFLECTION : [CÓ ĐIỀU KIỆN — nếu hotfix đổi giao diện] Phản biện nhanh trên app thật/headless, xác nhận fix trước smoke test
 Bước 3 → QA ENGINEER      : Smoke test tối thiểu (chỉ path bị ảnh hưởng)
 Bước 4 → DEVOPS LEAD      : Approve + deploy production
@@ -398,7 +396,6 @@ Bước 1 → SENIOR DEVELOPER     : Đề xuất phạm vi refactor, tác độ
 Bước 2 → TECH LEAD            : Review đề xuất, approve hoặc điều chỉnh scope
 Bước 3 → SENIOR DEVELOPER     : Thực hiện refactor, đảm bảo test coverage không giảm
 Bước 4 → TECH LEAD            : Code review cuối
-  > **Yêu cầu trước Bước 4 (Rule R16 — §15.6):** Senior Developer PHẢI rà soát, cập nhật & bổ sung test case liên quan và chạy regression PASS trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 4a → TECH LEAD           : [CÓ ĐIỀU KIỆN — nếu refactor đụng auth/payment/DB schema/dữ liệu nhạy cảm] Chạy skill `security-audit-stride` (OWASP + STRIDE), BLOCK merge nếu Fail nhóm rủi ro cao
 Bước 4b → UX-UI REFLECTION    : [CÓ ĐIỀU KIỆN — nếu refactor đổi giao diện] Phản biện tính toàn vẹn UI và logic hiển thị trước regression test
 Bước 5 → QA ENGINEER          : Regression test toàn bộ phần bị ảnh hưởng
@@ -494,7 +491,6 @@ python scripts/md_to_docx_kztek.py docs/tech-design/TDD-x.md --no-pdf
 ```
 Bước 1 → JUNIOR DEVELOPER : Fix nhanh (≤ 1h), tạo PR
 Bước 2 → TECH LEAD        : Review nhanh (≤ 15 phút)
-  > **Yêu cầu trước Bước 2 (Rule R16 — §15.6):** Junior Developer PHẢI kiểm tra & cập nhật test case liên quan đến phần code vừa sửa trước khi nộp `/verify-pr` cho Tech Lead review.
 Bước 2b → UX-UI REFLECTION : [CÓ ĐIỀU KIỆN — nếu fix đổi giao diện, thường gặp ở FASTTRACK] Phản biện nhanh UI/style song song QA smoke test
 Bước 3 → QA ENGINEER      : Smoke test tối thiểu
 Bước 4 → DEVOPS ENGINEER  : Deploy (không cần DevOps Lead approve nếu P3)
@@ -1050,26 +1046,26 @@ Trước khi đánh dấu bất kỳ task code nào là hoàn thành, developer 
 
 ### 15.5 BẮT BUỘC: Danh mục 17 Tài liệu SDLC Chuẩn & Document Quality Gate
 
-> **Quy tắc cứng:** Mỗi dự án phần mềm theo quy chuẩn Kztek-Futech BẮT BUỘC phải sở hữu đầy đủ bộ 17 tài liệu SDLC tương ứng 6 giai đoạn phát triển. Tài liệu phải phản ánh trung thực trạng thái mã nguồn và không được để xảy ra tình trạng "lệch pha tài liệu" (Documentation Drift > 14 ngày so với code commit). **Bất kỳ tài liệu nào bị MISSING hoặc OUTDATED đều kích hoạt Document Quality Gate: BLOCK toàn bộ luồng merge/deploy cho đến khi được cập nhật.**
+> **Quy tắc cứng:** Mỗi dự án phần mềm theo quy chuẩn Kztek BẮT BUỘC phải sở hữu đầy đủ bộ 17 tài liệu SDLC tương ứng 6 giai đoạn phát triển. Tài liệu phải phản ánh trung thực trạng thái mã nguồn và không được để xảy ra tình trạng "lệch pha tài liệu" (Documentation Drift > 14 ngày so với code commit). **Bất kỳ tài liệu nào bị MISSING hoặc OUTDATED đều kích hoạt Document Quality Gate: BLOCK toàn bộ luồng merge/deploy cho đến khi được cập nhật.**
 
-#### Bảng danh mục 17 tài liệu SDLC chuẩn Kztek-Futech
+#### Bảng danh mục 17 tài liệu SDLC chuẩn Kztek (Đánh số tuần tự theo thứ tự tạo lập)
 
-| TT | Giai đoạn (Phase) | Mã tài liệu | Viết tắt | Tên tài liệu chuẩn | Agent phụ trách | Template nguồn trong `.gemini/templates/` |
+| TT | Giai đoạn (Phase) | Mã tài liệu chuẩn | Viết tắt | Tên tài liệu chuẩn | Agent phụ trách | Template nguồn trong `.gemini/templates/` |
 |:---:|---|---|---|---|---|---|
-| **01** | **1. Khởi tạo & Lập KH** | `08_VS` | **V&S** | Tài liệu Tầm nhìn & Phạm vi (Vision & Scope) | Product Manager | `01-VS-template.md` |
-| **02** | **1. Khởi tạo & Lập KH** | `09_PMP` | **PMP** | Kế hoạch Quản lý Dự án (Project Management Plan) | Project Manager | `02-PMP-template.md` |
-| **03** | **2. Phân tích Yêu cầu** | `01_BRD` | **BRD** | Tài liệu Yêu cầu Nghiệp vụ (Business Requirements) | Business Analyst | `03-BRD-template.md` |
-| **04** | **2. Phân tích Yêu cầu** | `02_SRS` | **SRS** | Đặc tả Yêu cầu Phần mềm (Software Requirements) | Business Analyst | `04-SRS-template.md` |
-| **05** | **2. Phân tích Yêu cầu** | `13_RTM` | **RTM** | Ma trận Truy vết Yêu cầu (Traceability Matrix) | Business Analyst / QA Lead | `05-RTM-template.md` |
-| **06** | **3. Thiết kế Kỹ thuật** | `03_HLD_SAD` | **HLD/SAD** | Thiết kế Kiến trúc Hệ thống (High-Level Design) | Tech Lead / CTO | `06-HLD-template.md` |
-| **07** | **3. Thiết kế Kỹ thuật** | `04_DBDD` | **DBDD** | Thiết kế Cơ sở Dữ liệu (Database Design) | Tech Lead / Senior Dev | `07-DBDD-template.md` |
-| **08** | **3. Thiết kế Kỹ thuật** | `05_API_Spec` | **API Spec** | Đặc tả API & Giao thức Phần cứng | Tech Lead / Senior Dev | `08-API-template.md` |
-| **09** | **3. Thiết kế Kỹ thuật** | `11_UI_UX` | **UI/UX Spec** | Đặc tả Giao diện & Trải nghiệm (UI/UX Spec) | UI/UX Designer / Senior Dev | `09-UI-UX-template.md` |
-| **10** | **3. Thiết kế Kỹ thuật** | `06_Test_Plan` | **TP** | Kế hoạch Kiểm thử Tổng thể (Master Test Plan) | QA Lead | `10-TEST-PLAN-template.md` |
-| **11** | **4. Phát triển & Test** | `10_LLD_DDD` | **LLD/DDD** | Thiết kế Chi tiết (Low-Level Design / DDD) | Tech Lead / Senior Dev | `11-LLD-template.md` |
+| **01** | **1. Khởi tạo & Lập KH** | `01_VS` | **V&S** | Tài liệu Tầm nhìn & Phạm vi (Vision & Scope) | Product Manager | `01-VS-template.md` |
+| **02** | **1. Khởi tạo & Lập KH** | `02_PMP` | **PMP** | Kế hoạch Quản lý Dự án (Project Management Plan) | Project Manager | `02-PMP-template.md` |
+| **03** | **2. Phân tích Yêu cầu** | `03_BRD` | **BRD** | Tài liệu Yêu cầu Nghiệp vụ (Business Requirements) | Business Analyst | `03-BRD-template.md` |
+| **04** | **2. Phân tích Yêu cầu** | `04_SRS` | **SRS** | Đặc tả Yêu cầu Phần mềm (Software Requirements) | Business Analyst | `04-SRS-template.md` |
+| **05** | **2. Phân tích Yêu cầu** | `05_RTM` | **RTM** | Ma trận Truy vết Yêu cầu (Traceability Matrix) | Business Analyst / QA Lead | `05-RTM-template.md` |
+| **06** | **3. Thiết kế Kỹ thuật** | `06_HLD_SAD` | **HLD/SAD** | Thiết kế Kiến trúc Hệ thống (High-Level Design) | Tech Lead / CTO | `06-HLD-template.md` |
+| **07** | **3. Thiết kế Kỹ thuật** | `07_DBDD` | **DBDD** | Thiết kế Cơ sở Dữ liệu (Database Design) | Tech Lead / Senior Dev | `07-DBDD-template.md` |
+| **08** | **3. Thiết kế Kỹ thuật** | `08_API_Spec` | **API Spec** | Đặc tả API & Giao thức Phần cứng | Tech Lead / Senior Dev | `08-API-template.md` |
+| **09** | **3. Thiết kế Kỹ thuật** | `09_UI_UX` | **UI/UX Spec** | Đặc tả Giao diện & Trải nghiệm (UI/UX Spec) | UI/UX Designer / Senior Dev | `09-UI-UX-template.md` |
+| **10** | **3. Thiết kế Kỹ thuật** | `10_Test_Plan` | **TP** | Kế hoạch Kiểm thử Tổng thể (Master Test Plan) | QA Lead | `10-TEST-PLAN-template.md` |
+| **11** | **4. Phát triển & Test** | `11_LLD_DDD` | **LLD/DDD** | Thiết kế Chi tiết (Low-Level Design / DDD) | Tech Lead / Senior Dev | `11-LLD-template.md` |
 | **12** | **4. Phát triển & Test** | `12_Test_Cases` | **TC** | Kịch bản Kiểm thử Chi tiết (14 Core Scenarios) | QA Engineer | `12-TC-template.md` |
-| **13** | **4. Phát triển & Test** | `14_TSR` | **TSR** | Báo cáo Tổng kết Kiểm thử (Test Summary Report) | QA Lead | `13-TSR-template.md` |
-| **14** | **5. Đóng gói & Triển khai** | `07_Deployment` | **IG/DG** | Hướng dẫn Cài đặt & Triển khai (Deployment Guide) | DevOps Lead / Senior DevOps | `14-DEPLOY-template.md` |
+| **13** | **4. Phát triển & Test** | `13_TSR` | **TSR** | Báo cáo Tổng kết Kiểm thử (Test Summary Report) | QA Lead | `13-TSR-template.md` |
+| **14** | **5. Đóng gói & Triển khai** | `14_Deployment` | **IG/DG** | Hướng dẫn Cài đặt & Triển khai (Deployment Guide) | DevOps Lead / Senior DevOps | `14-DEPLOY-template.md` |
 | **15** | **5. Đóng gói & Triển khai** | `15_RN` | **RN** | Ghi chú Phát hành (Release Notes) | Tech Lead / Product Manager | `15-RN-template.md` |
 | **16** | **5. Đóng gói & Triển khai** | `16_User_Manual` | **UM/UG** | Hướng dẫn Sử dụng (Bảo vệ & Kế toán) | Documentation Writer / BA | `16-MANUAL-template.md` |
 | **17** | **6. Vận hành & Bảo trì** | `17_Admin_Guide` | **Admin Guide** | Hướng dẫn Quản trị & Vận hành Hệ thống 24/7 | DevOps Lead / SysAdmin | `17-ADMIN-GUIDE-template.md` |
@@ -1082,28 +1078,38 @@ Trước khi đánh dấu bất kỳ task code nào là hoàn thành, developer 
    $env:PYTHONIOENCODING = "utf-8"; python scripts/check-sdlc-docs.py --strict
    ```
 2. **Quy tắc chặn (Block Gate):**
-   - **MISSING (Thiếu file):** Nếu tài liệu bắt buộc theo phase chưa tồn tại trong `docs/` $\rightarrow$ BLOCK ngay lập tức. Agent phụ trách (cột 5) PHẢI khởi tạo từ template (hoặc dùng cờ `--fix` để scaffold khung mẫu) và bổ sung nội dung thực tế trước khi chuyển giao bước tiếp theo.
-   - **OUTDATED (Lệch pha > 14 ngày so với code commit):** Nếu code có thay đổi nhưng tài liệu tương ứng không được cập nhật $\rightarrow$ BLOCK. Agent phụ trách PHẢI rà soát diff của code và cập nhật tài liệu tương ứng.
+   - **MISSING (Thiếu file):** Nếu tài liệu bắt buộc theo phase chưa tồn tại trong `docs/` → BLOCK ngay lập tức. Agent phụ trách (cột 5) PHẢI khởi tạo từ template (hoặc dùng cờ `--fix` để scaffold khung mẫu) và bổ sung nội dung thực tế trước khi chuyển giao bước tiếp theo.
+   - **OUTDATED (Lệch pha > 14 ngày so với code commit):** Nếu code có thay đổi nhưng tài liệu tương ứng không được cập nhật → BLOCK. Agent phụ trách PHẢI rà soát diff của code và cập nhật tài liệu tương ứng.
 3. **Trách nhiệm của từng vai trò:**
    - **Developer (Senior/Junior):** Phải chạy `/check-docs --strict` trong `/verify-pr` trước khi nộp PR cho Tech Lead.
    - **Documentation Reviewer:** Chuyên viên kiểm soát độc lập (Two-Eyes Principle). Rà soát và thẩm định 5 trục (nội dung kỹ thuật, template chuẩn, định dạng markdown/chính tả, ảnh app thật/Avalonia Headless, và xuất bản R1) đối với toàn bộ tài liệu SDLC được tạo mới hoặc chỉnh sửa. Cấp báo cáo `DOC-REVIEW`, có toàn quyền VETO/BLOCK nếu phát hiện lỗi Critical.
    - **Tech Lead:** Từ chối review và merge nếu VERIFICATION REPORT thiếu mục SDLC Docs Compliance hoặc chưa được Documentation Reviewer thẩm định thông qua.
    - **QA Lead:** Bắt buộc nghiệm thu RTM, Test Cases, kết quả thẩm định APPROVED từ Documentation Reviewer và ban hành TSR trước khi ký release.
-   - **DevOps Lead:** Kiểm tra bộ tứ triển khai (`07_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide`) và xác nhận thẩm định của Documentation Reviewer trước khi bấm nút deploy Production.
-
----
-
-### 15.6 BẮT BUỘC: Rà soát & Cập nhật Test Case theo Defect Cluster khi sửa code (Rule R16)
-
-> **Quy tắc cứng (R16):** Mọi lần sửa code (thêm tính năng, fix bug, hotfix, refactor, fast-track) BẮT BUỘC phải truy vết và kiểm tra lại toàn bộ test case liên quan theo **Defect Cluster** (`[Trait("Cluster", "Cxx-...")]` trong `docs/testing/TEST-CATALOG.md`, ví dụ `C06-ProvisioningInstall`, `C08-DeviceMgmt`), đồng thời cập nhật/bổ sung test case mới trong cùng một session. **Cấm nộp review/merge khi chưa xác minh và đồng bộ test suite theo cụm Defect Cluster liên quan.**
-
-#### Quy trình bắt buộc
-1. **Truy vết test theo Defect Cluster:** Tra `docs/testing/TEST-CATALOG.md` để xác định các **Defect Cluster** bị tác động (`[Trait("Cluster", "Cxx-...")]`), sau đó tìm toàn bộ test trong project test (VD: `*.Tests`) thuộc cụm đó hoặc gọi trực tiếp/gián tiếp tới class/method/luồng chuẩn bị sửa.
-2. **Đối chiếu, Cập nhật & Gắn Trait Cluster:**
-   - Nếu thay đổi behavior làm assertion cũ không còn phù hợp → cập nhật assertion của test cũ đúng theo spec mới (cấm comment/skip test để né lỗi).
-   - Nếu sửa bug hoặc thêm nhánh xử lý mới (root/non-root, platform branch, edge case) → viết bổ sung test case tái hiện lỗi cũ và khẳng định hành vi mới, bảo đảm class test mang đúng `[Trait("Cluster", "Cxx-...")]` theo quy ước Defect Cluster.
-3. **Xác minh sau edit cuối:** Chạy toàn bộ test theo cụm Defect Cluster liên quan (`--filter "Cluster=Cxx-..."`) và regression suite (`--filter "Status!=KnownDefect"`); đính kèm danh sách test đã check/cập nhật/bổ sung kèm output thật vào PR / `VERIFICATION REPORT` (`/verify-pr`).
-4. **Trách nhiệm review:** Tech Lead kiểm tra tính đầy đủ của test case theo Defect Cluster trong bước code review; phát hiện thiếu test, sai cluster trait hoặc test lạc hậu → `REQUEST CHANGES` ngay.
+   - **DevOps Lead:** Kiểm tra bộ tứ triển khai (`14_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide`) và xác nhận thẩm định của Documentation Reviewer trước khi bấm nút deploy Production.
+4. **Mười tiêu chuẩn chất lượng tài liệu bắt buộc (Ten Quality Rules - Zero Tolerance):**
+   - **(1) Đánh số Index Đúng Thứ tự Tạo lập (SDLC Chronological Indexing):** Toàn bộ 17 tài liệu SDLC BẮT BUỘC đánh số prefix từ `01_` đến `17_` khớp chính xác với thứ tự các phase phát triển (`01_VS` đến `17_Admin_Guide`). TUYỆT ĐỐI CẤM đánh số xáo trộn, lệch pha (như dùng mã cũ `08_VS`, `01_BRD`, `07_Deployment`).
+   - **(2) Reverse Code-to-Doc:** Khi dự án đã có mã nguồn trước khi làm tài liệu, BẮT BUỘC đọc code thật, trích xuất chính xác tên Projects, Namespaces, Classes, Forms, UserControls, Methods, Enums, API Endpoints, Tables, Columns, Phím tắt. Nghiêm cấm bịa đặt hoặc dùng tên giả định. Sơ đồ quy trình phải đối soát 100% với call order và if/else của code.
+   - **(3) Tiêu chuẩn Độ sâu Chi tiết (Minimum Depth Standard):** CẤM viết tóm tắt sơ sài hoặc gạch đầu dòng đại khái. Mọi quy trình, màn hình hoặc tính năng phải có đủ 5 phần: Mục đích, Điều kiện tiên quyết, Bảng UI/Data Fields, Các bước thực hiện tuần tự từng click/phím, Phản hồi hệ thống & Kịch bản xử lý lỗi.
+   - **(4) User Manual CẤM SƠ SÀI — Bao phủ 100% Chức năng, Diễn giải Sâu Từng Bước, Từng Màn hình, Từng Loại Phần cứng (Zero-Tolerance Anti-Superficial Rule):**
+     - **CẤM SƠ SÀI TUYỆT ĐỐI:** CẨM NANG HƯỚNG DẪN SỬ DỤNG (`16_User_Manual` / `16_Manual_*`) BẮT BUỘC KHÔNG ĐƯỢC PHÉP LÀM SƠ SÀI, tóm tắt gạch đầu dòng ngắn cụt. Phải diễn giải chi tiết, cầm tay chỉ việc, giải thích sâu ngữ cảnh nghiệp vụ để người dùng phổ thông, bảo vệ, thu ngân, khách hàng hoặc kỹ thuật viên đọc vào là hiểu ngay và tự làm được.
+     - **BAO PHỦ 100% CHỨC NĂNG:** Phải mô tả đầy đủ toàn bộ các chức năng, cửa sổ, menu, phím tắt, nút bấm (tên `PART_Btn*`), trường nhập liệu, hộp thoại con, bảng dữ liệu và kịch bản lỗi của phần mềm.
+     - **TÁCH BẢN RIÊNG CHO TỪNG BIẾN THỂ MÀN HÌNH / PHẦN CỨNG:** Đối với các hệ thống có nhiều dạng màn hình (như Kiosk Màn hình Dọc Portrait 1080x1920 và Màn hình Ngang Landscape 1920x1080), BẮT BUỘC phải lập THÀNH CÁC BẢN TÀI LIỆU RIÊNG BIỆT (`16_Manual_Kiosk_Vertical.md` và `16_Manual_Kiosk_Horizontal.md`), chi tiết đến từng màn hình (Screen-by-screen), không được gộp chung qua loa.
+     - **HƯỚNG DẪN CHI TIẾT TỪNG LOẠI THIẾT BỊ / CAMERA:** Đối với phân hệ quản lý camera/thiết bị ngoại vi (như ZCU), BẮT BUỘC phải có hướng dẫn cấu hình riêng biệt cho TỪNG LOẠI CAMERA phổ biến thực tế (Dahua, Milesight, Hikvision, Tiandy...) từ khâu đăng nhập web camera, cấu hình luồng RTSP, thiết lập Parking Management/vẽ vùng phát hiện, cấu hình đẩy dữ liệu về ZCU.
+     - **100% BƯỚC CÓ ẢNH CHỤP THỰC TẾ:** Mọi bước hướng dẫn quan trọng bắt buộc phải có ảnh chụp màn hình thật hoặc render từ Avalonia Headless. CẤM bỏ sót hoặc thiếu ảnh minh họa!
+   - **(5) Trực quan hóa 100% Sơ đồ (Zero Raw Code Blocks / Zero ASCII Trees):** Toàn bộ sơ đồ quy trình nghiệp vụ (`sequenceDiagram`, `flowchart`), kiến trúc tầng/khối (`graph TD`, `graph LR`, `subgraph`), sơ đồ tư duy (`mindmap`), thực thể CSDL (`erDiagram`), sơ đồ lớp (`classDiagram`) và sơ đồ Topo mạng VLANs BẮT BUỘC PHẢI THAY BẰNG HÌNH ẢNH TRỰC QUAN (.png/.svg sắc nét độ phân giải 2x). TUYỆT ĐỐI CẤM để khối code text xám thô hoặc vẽ cây chữ ASCII `[SWITCH] |-- VLAN 10` trong bản in Word/PDF. Thấy sơ đồ dạng code/ASCII = BLOCK NGAY LẬP TỨC.
+   - **(6) Khử Sạch Mã LaTeX Thô & Công thức $$ Vỡ Format:** TUYỆT ĐỐI CẤM để lộ cú pháp LaTeX thô như `\ge 98%`, `\le`, `\text{...}`, `\times`, `\pm`, hoặc công thức raw `$$...$$` gây vỡ layout khi convert Word/PDF. BẮT BUỘC chuyển 100% sang ký tự Unicode chuẩn kỹ thuật (`≥ 98%`, `≤`, `×`, `÷`, `±`, `²`, `³`, `∇`, `∈`, `∑`, `√`) và định dạng công thức bằng blockquote text Unicode (`> **Công thức:** ...`).
+   - **(7) Giới hạn Kích thước Ảnh & Chống Tràn Trang:** Mọi hình ảnh xuất bản Word/PDF TUYỆT ĐỐI KHÔNG ĐƯỢC VƯỢT QUÁ 1 TRANG A4. Chiều cao tối đa 6.5 inches, chiều rộng tối đa 5.8 inches. Sơ đồ quy trình dạng dọc phải tách thành các sơ đồ con cân đối (16:9 / 4:3), cấm để ảnh phình to làm vỡ/tràn trang.
+   - **(8) Đóng vai Người nhận Tài liệu (Recipient Persona Empathy):** Documentation Reviewer BẮT BUỘC hóa thân vào vai người tiếp nhận thực tế (Bảo vệ/Thu ngân mới nhận ca, IT Admin, Developer mới nhận bàn giao) để đánh giá: *ĐÃ ĐỦ CHỨC NĂNG CHƯA?* và *ĐỌC ĐÃ HIỂU CHƯA & TỰ LÀM ĐƯỢC KHÔNG?* Người đọc phải tự thao tác thành công ngay lần đầu mà không cần hỏi lại. Thiếu chức năng hoặc viết mơ hồ → BLOCK / REQUEST CHANGES.
+   - **(9) Chuẩn Hóa Thuật Ngữ Bắt Buộc (Terminology Compliance):** Đổi 100% "chuồng xe" / "chuồng đỗ" thành "vị trí đỗ xe" (hoặc "ô đỗ xe", "vị trí đỗ"); Đổi 100% "VietQR" thành "QR". Tuyệt đối không để sót thuật ngữ cũ trong tài liệu người dùng và đặc tả kỹ thuật.
+   - **(10) Đúng Phiên Bản Ứng Dụng & Cấm Khung Code Box Xám (UI Technology Fidelity & Clean Formatting):** Đối với các phân hệ Avalonia mới (.NET 8.0), BẮT BUỘC chụp ảnh và viết tài liệu theo đúng giao diện Avalonia mới, tuyệt đối không nhầm lẫn với Windows Forms cũ (UseCam/ApplicationConfig cũ). Đồng thời, CẤM bọc danh sách WBS hoặc outline trong khung code block xám (```). Bắt buộc dùng Markdown list lồng nhau (- 1.1) hoặc Bảng biểu để tài liệu Word/PDF sạch đẹp, chuyên nghiệp.
+   - **(11) Tiêu Chuẩn Đích Toàn Bộ 17 Tài Liệu SDLC — Onboarding Nhân Viên Mới Tinh (Zero-Knowledge New Hire Onboarding Standard):** Toàn bộ 17 tài liệu SDLC sinh ra (từ `01_VS` đến `17_Admin_Guide`) PHẢI ĐẠT ĐƯỢC 1 ĐÍCH DUY NHẤT: **Một nhân viên mới tinh chưa biết bất cứ điều gì về hệ thống (Zero prior context), sau khi đọc xong bộ tài liệu, phải HIỂU ĐƯỢC TOÀN BỘ BẢN CHẤT HỆ THỐNG VÀ TỰ MÌNH SỬ DỤNG / VẬN HÀNH / CẤU HÌNH ĐƯỢC PHẦN MỀM ĐÃ CÓ MÀ KHÔNG CẦN BẤT KỲ AI HƯỚNG DẪN TRỰC TIẾP.** CẤM SƠ SÀI TOÀN BỘ 17 TÀI LIỆU TUYỆT ĐỐI. Mọi tài liệu (Yêu cầu, Kiến trúc, DB, API, Test, Triển khai, User Manual, Admin Guide) phải giải thích tường tận từ đầu: Bối cảnh, mục đích, thuật ngữ, kiến trúc, sơ đồ trực quan, luồng tương tác, từng dòng config, từng trường trên màn hình/bảng DB/API endpoint, và kịch bản lỗi. Documentation Reviewer đóng vai nhân viên mới tinh, nếu không hiểu hoặc không tự làm được -> VETO/BLOCK release ngay.
+   - **(12) Cổng chất lượng tự động `lint-doc-quality.py` (chống 4 lỗi hay gặp — BẮT BUỘC, ERROR = BLOCK):** chạy `python scripts/lint-doc-quality.py docs/ --strict` (đã gắn sẵn trong `check-sdlc-docs.py --strict`, `/verify-pr` Bước 5b và pre/post-check của `md_to_docx_kztek.py`):
+     - **DEPTH — chống sơ sài:** số từ tối thiểu theo từng tài liệu (vd SRS ≥ 1800, User Manual ≥ 2500); không còn placeholder `[TODO]/TBD/[Tên…]/{{…}}`; không còn khung "QUY TẮC BẮT BUỘC" của template; không thiếu mục H2 so với template (>2 mục thiếu = ERROR); không mục rỗng; User Manual ≥ 1 ảnh/400 từ.
+     - **HÌNH · BẢNG · CẤU HÌNH trong template:** mỗi template `01–17` có sẵn khối `🖼 HÌNH BẮT BUỘC` (đặt ở mục nào, loại hình, phải thể hiện những phần tử nào, chú giải/quy ước màu, tên file, "lời đọc hình"), `📐 QUY CHUẨN BẢNG` (cột nào, điền thế nào, khi nào tách bảng) và `🛠 MẪU BƯỚC CẤU HÌNH` (ảnh toàn màn hình có callout ①②③ khớp bảng tham số 6 cột: ý nghĩa · kiểu/đơn vị · mặc định/phạm vi · chỉnh sai thì sao · ví dụ). Chuẩn dùng chung: `.gemini/templates/_STANDARD-hinh-bang-cau-hinh.md`. Tác giả làm đúng rồi XÓA khối; lint báo `DEPTH-GUIDE-BLOCK-LEFT` nếu còn sót và `DEPTH-FIGURES-FEWER` nếu số ảnh ít hơn số hình bắt buộc của template.
+     - **MANUAL — chống thiếu thao tác & thiếu giải thích tham số (User Manual / Admin Guide):** `scripts/check-manual-coverage.py` trích từ **mã nguồn thật** mọi nút/menu/tab/checkbox/ô nhập (`.axaml`, `.xaml`, `*.Designer.cs`) và mọi khóa `appsettings*.json`, đối soát với Manual: bao phủ thao tác < 80% hoặc tham số được giải thích < 80% = ERROR (mục tiêu ≥ 95%). Mỗi mục thao tác phải có kết quả mong đợi + ảnh (+ lỗi/điều kiện tiên quyết); bảng tham số phải có cột Ý nghĩa (≥ 15 ký tự, không để trống) và Mặc định/Phạm vi/Ví dụ. Manual BẮT BUỘC có **Phụ lục A (bảng tham số cấu hình đầy đủ)** và **Phụ lục B (ma trận bao phủ thao tác)**.
+     - **VERSION — chống lệch phiên bản:** mọi tài liệu SDLC PHẢI có `**Phiên bản:**` (tài liệu) + `**Phiên bản phần mềm:**` đầu file; phiên bản phần mềm (major.minor) PHẢI khớp code (`.csproj` `<Version>`/`package.json`/`pyproject.toml`/git tag); phiên bản header PHẢI khớp dòng mới nhất của "Lịch sử cập nhật". Release mới ⇒ cập nhật phiên bản phần mềm ở TẤT CẢ tài liệu bị ảnh hưởng trong cùng PR.
+     - **FORMAT — chống vỡ DOCX/PDF:** code fence phải đóng; không LaTeX thô; không sơ đồ Mermaid/ASCII thô; bảng phải đủ dòng `|---|`, số cột đều, ≤ 6 cột; không nhảy cấp heading; không ký tự điều khiển. Sau khi xuất, `--docx` kiểm tra DOCX: không rò ``` / `**` / bảng thô / heading chưa style / ảnh tràn trang.
+     - **IMAGE — chống ảnh mờ:** ảnh giao diện PNG rộng ≥ 1200px (chụp DeviceScaleFactor/DPI **2x**), sơ đồ PNG rộng ≥ 1000px (khuyến nghị ≥ 2000px); không dùng JPEG cho ảnh UI; độ nét biên p99.5 ≥ 100 (ảnh phóng to từ ảnh nhỏ bị chặn); ảnh phải tồn tại và có chú thích alt. Sơ đồ Mermaid render **cục bộ** bằng `mmdc -s 3` — công cụ có sẵn: `python scripts/render-diagram.py --md <file.md> --out-dir images --rewrite` (Edge/Chrome headless, 3x, cục bộ, không cần Node; nguồn lưu `images/src/*.mmd`) (mermaid.ink chỉ bật khi `KZTEK_ALLOW_MERMAID_INK=1` vì nội dung rời khỏi máy).
 
 ---
 
@@ -1580,6 +1586,17 @@ Agent PHẢI thêm vào phần artifact output:
 4. **Review checklist bắt buộc:** Tech Lead/Senior Developer review PR có thêm UI mới PHẢI kiểm tra mục "Đã tách item/tab thành UserControl riêng chưa, hay đang viết gộp?" — REQUEST-CHANGES nếu phát hiện gộp không cần thiết.
 5. **Refactor code cũ đã gộp:** Khi chạm vào 1 file View đã gộp nhiều đơn vị (do lịch sử phát triển trước khi rule này có hiệu lực), nếu task hiện tại có sửa đổi đáng kể trong đó → tách ra theo rule này trong cùng lần sửa (không để nợ kỹ thuật tích lũy thêm); nếu chỉ sửa nhỏ không liên quan → có thể hoãn tách sang task refactor riêng, nhưng PHẢI ghi chú lại việc này chưa tách.
 **Ngoại lệ:** Nội dung thực sự chỉ có 1 instance duy nhất, không lặp lại, không có khả năng tái sử dụng, và ngắn (< 30 dòng) — có thể giữ inline nếu tách ra sẽ tạo thêm file không cần thiết chỉ vì rule, không phải vì lợi ích thực sự.
+
+### 20.5 BẮT BUỘC: 3 Quy chuẩn UI/UX Cốt lõi (Mã hóa, Giao diện & Kiểm thử)
+
+> **Mục tiêu:** Đảm bảo toàn bộ giao diện phần mềm KZTEK (WinForms, Avalonia, Web SPA) đạt chuẩn mỹ quan công nghiệp, tốc độ thao tác ca trực tối đa và thích ứng mượt mà trên mọi độ phân giải màn hình.
+
+| STT | Quy chuẩn | Mô tả kỹ thuật & Yêu cầu thực thi | Ràng buộc kiểm tra |
+|:---:|---|---|---|
+| **1** | **Căn giữa theo trục dọc (Vertical Centering)** | Mọi nút bấm (`Button`), nhãn text (`TextBlock`, `Label`), ô nhập liệu (`TextBox`), icon, và tổ hợp icon đi kèm text (trong `StackPanel`, `Grid`, flex row) **BẮT BUỘC căn giữa theo chiều dọc**.<br>• *Avalonia/WPF:* Gán rõ `VerticalAlignment="Center"`, `VerticalContentAlignment="Center"`.<br>• *WinForms:* Căn chỉnh lề dọc `TextAlign = ContentAlignment.MiddleLeft` / `MiddleCenter`, hoặc dùng `TableLayoutPanel` với `Anchor = AnchorStyles.None` / `AnchorStyles.Left`.<br>• *Web / CSS / Tailwind:* Sử dụng flexbox `items-center` (`align-items: center`).<br>❌ Tuyệt đối không để text bị lệch mép trên/dưới hoặc icon trồi sụt so với văn bản bên cạnh. | Bắt buộc đối với Developer (code) và UX-UI Reflection (soi chiếu R1.5). Vi phạm là lỗi `🟠 High`. |
+| **2** | **Phím tắt cho chức năng lặp lại (Keyboard Shortcuts)** | Mọi chức năng/thao tác người dùng thực hiện lặp lại thường xuyên trong ca trực (Lưu `Ctrl+S`, Tải lại/Làm mới `F5`, Tìm kiếm `Ctrl+F` hoặc `F3`, Thêm mới `Ctrl+N`, Xóa `Delete`, Xác nhận/Mở làn `Enter`, Đóng/Hủy `Esc`, Quẹt thẻ/đổi làn `F1`..`F12`) **BẮT BUỘC phải hỗ trợ phím tắt** (`KeyBinding`, `HotKey`, event `KeyDown`).<br>• Phím tắt PHẢI hiển thị trực quan cho người dùng dễ nhớ: nhúng vào Tooltip hoặc hiển thị ngay trên nhãn nút bấm (ví dụ: `Lưu (Ctrl+S)`, `Tìm kiếm (F3)`).<br>• Tuyệt đối không bắt người vận hành phải nhấc tay dùng chuột cho các luồng xử lý liên tục. | Bắt buộc đối với Developer, UX-UI Reflection (R2.4) và QA Engineer (test bằng bàn phím). |
+| **3** | **Bảng dữ liệu cấu hình cột auto size `*` (DataGrid Star Sizing)** | Toàn bộ bảng dữ liệu (`DataGrid`, `Table`, `GridView`) **PHẢI cấu hình độ rộng cột co giãn linh hoạt bằng tỷ lệ sao (`Width="*"` / Star sizing)**.<br>• Cho phép kết hợp các cột nội dung ngắn (STT, Mã, Icon, Badge trạng thái) dùng `Width="Auto"`, nhưng **các cột dữ liệu biến thiên (Tên, Biển số, Địa chỉ, Ghi chú, Thời gian) PHẢI dùng `Width="*"` hoặc tỷ lệ `Width="2*"`**.<br>❌ Tuyệt đối KHÔNG gán cứng kích thước cố định pixel (`Width="150"`) cho toàn bộ các cột, dẫn đến tình trạng bảng bị thừa mảng trắng/xám vô nghĩa ở bên phải khi phóng to màn hình (Maximize), hoặc bị cắt cụt nội dung khi thu nhỏ cửa sổ. | Bắt buộc Developer cấu hình XAML/HTML, UX-UI Reflection (R1.6) và QA kiểm tra responsive 800x600 đến 1920x1080. |
+
 ---
 
 ## 21. Changelog — Lịch sử thay đổi hệ thống agent
@@ -1590,15 +1607,6 @@ Agent PHẢI thêm vào phần artifact output:
 
 | Ngày | Phiên bản | Nội dung thay đổi | Đối tượng | Lý do |
 |------|-----------|------------------|-----------|-------|
-| 2026-08-05 | v2.1 | Tách Changelog khỏi `GEMINI.md` §21 sang `docs/CHANGELOG-AGENTS.md` — §21 chỉ giữ 3 entry gần nhất + link | `GEMINI.md` §21, `docs/CHANGELOG-AGENTS.md` (mới) | Giảm chi phí token auto-load mỗi session (GEMINI.md tăng liên tục 999→1522 dòng/25 lần sửa trong ~2 tháng); Changelog hiếm khi cần đọc lại toàn bộ lúc làm việc |
-| 2026-08-04 | v2.0 | Áp dụng 3 đề xuất E1-E3(A) từ nghiên cứu nextlevelbuilder/ui-ux-pro-max-skill (Mode A): cài skill UI UX Pro Max, thêm "Bước 0 — Xác định Design System" cho ui-ux-designer, nhắc tra `.gemini/lessons/avalonia/` trước khi code Avalonia | `.gemini/skills/ui-ux-pro-max/`, `.gemini/agents/ui-ux-designer.md`, `.gemini/agents/senior-developer.md`, `.gemini/commands/pre-coding-check.md` | Chi tiết đầy đủ: xem `docs/CHANGELOG-AGENTS.md` |
-| 2026-08-04 | v1.9 | Áp dụng 6 đề xuất GX-1 đến GX-6 từ nghiên cứu GitNexus (Mode A): blast-radius depth taxonomy, `deps:` field trong PLAN-STEP, skill `/detect-impact`, staleness rule CODE-GRAPH, CONTEXT-HINTS.md, Handoff Payload 3-key | GEMINI.md §3.0 §15.3 §16.4 §16.5 §17.2; `.gemini/templates/`; `.gemini/agents/task-planner.md`; `.gemini/commands/detect-impact.md` | Chi tiết đầy đủ: xem `docs/CHANGELOG-AGENTS.md` |
-
-## Bàn giao bản build sang máy khác (BẮT BUỘC mỗi lần bàn giao)
-Làm đúng checklist `docs/devops/BAN-GIAO.md`. Tóm tắt:
-- **Bản PC điều khiển (CCU):** chỉ 1 lệnh `build-all.bat -Release` (đồng bộ `scripts\` → `CcuUI\Resources\scripts`, xoá sạch + publish ZcuAgent/WinAgent/ArmDrmAgent/CCU, nhúng WinAgent + ArmDrmAgent vào `bin\publish\win-x64\Resources`, tự kiểm tra gói). Thành công khi log có `GOI BAN GIAO:` → chạy `run-tests.bat regression` → bàn giao **nguyên thư mục** `IPGS.RemoteControl.CcuUI\bin\publish\win-x64\` (~350 MB).
-- `build.bat -Release` chỉ để thử nhanh EXE — **KHÔNG dùng bàn giao** (thiếu agent Windows/ARM64). Không chép agent vào thư mục nguồn `CcuUI\Resources\`.
-- Trên máy nhận: xoá bản cũ rồi mới chép (không chép đè), không để thư mục `scripts\`/repo cũ ở thư mục cha, cần .NET 8 Runtime x64.
-- **KHÔNG** bàn giao `%APPDATA%\iPGS\RemoteControl\profiles.json` (mật khẩu/token mã hoá DPAPI theo user máy cũ → sang máy khác thành rỗng).
-- **Bộ cài máy đích Windows:** `scripts\windows-agent\win-setup\build-win-setup.bat` (tự ghi đè `appsettings.json` gốc) → sửa `publish\KztekWinSetup\config.ini` (đổi `SshPassword` mặc định, giới hạn `AllowedClientIPs`; mỗi lần build bị ghi đè về mặc định) → chép nguyên thư mục `KztekWinSetup\` vào USB, chạy `run.bat` trên máy đích.
-- Xác nhận trên máy nhận: log Thiết lập Kiosk có `📁 Bộ script:` trỏ vào `Resources\scripts\...` của chính thư mục app.
+| 2026-10-20 | v2.4 | Thêm cổng chất lượng tài liệu tự động `scripts/lint-doc-quality.py` chống 4 lỗi hay gặp (DEPTH sơ sài · VERSION lệch phiên bản · FORMAT vỡ DOCX/PDF · IMAGE ảnh mờ), gắn vào `check-sdlc-docs.py`, `md_to_docx_kztek.py` (pre/post-check, Mermaid render cục bộ `mmdc -s 3`), `/verify-pr`; chuẩn hóa 17 template SDLC (thêm `Phiên bản phần mềm`, Lịch sử cập nhật, checklist DoD, khung onboarding; thay ASCII/LaTeX bằng ảnh/Unicode); quy tắc §15.5 (12), CORE R16, RULES §5.2 (14); hướng dẫn chụp ảnh 2x trong screenshot guide; GOTCHAS G017; `check-manual-coverage.py` (đối soát Manual với mã nguồn: thao tác + tham số cấu hình); khối `🖼 HÌNH BẮT BUỘC`/`📐 QUY CHUẨN BẢNG`/`🛠 MẪU BƯỚC CẤU HÌNH` trong template + `_STANDARD-hinh-bang-cau-hinh.md`; Phụ lục A/B cho Manual | `scripts/`, `.gemini/templates/`, `.gemini/agents/documentation-*.md`, `.gemini/commands/`, `GEMINI.md`, `RULES.md`, `CORE.md` | Khắc phục 4 lỗi tài liệu lặp lại: sơ sài, lệch version, lỗi format khi xuất DOCX/PDF, ảnh mờ |
+| 2026-10-20 | v2.3 | Đồng bộ bộ SDLC từ `E:/ai-config\Gemini` sang Gemini: thêm agent `documentation-reviewer` + `ux-ui-reflection` (thay thế `ux-ui-reviewer`, giữ lại legacy), skill `/check-docs`, 17 template SDLC `01-17` + `DOC-REVIEW`/`UX-REFLECTION`, script `check-sdlc-docs.py`/`render-doc-snapshot.py`, `md_to_docx_kztek.py` (sanitize LaTeX, giới hạn kích thước ảnh, cảnh báo sơ đồ ASCII/Mermaid); GEMINI.md §15.5 (17 tài liệu SDLC + Document Quality Gate) + §20.5; CORE R13–R15; RULES §5.1–5.2; `verify-pr` Bước 5b; GOTCHAS G008–G016 | `GEMINI.md`, `RULES.md`, `WORKFLOW.md`, `.gemini/shared/CORE.md`, `.gemini/agents/`, `.gemini/commands/`, `.gemini/templates/`, `.gemini/evals/`, `scripts/`, `tools/agent-dashboard` | Chuẩn hóa tài liệu SDLC, Two-Eyes cho tài liệu, tránh lệch pha code–doc |
+| 2026-10-19 | v2.2 | Bổ sung 3 quy chuẩn UI/UX cốt lõi: Vertical Centering (nút/text/icon), Phím tắt cho chức năng lặp lại, và DataGrid Column Star Sizing `*` vào quy tắc code (§20.5), UX-UI Reflection (R1.5, R1.6, R2.4) và QA verification gate | `GEMINI.md` §20.5, `RULES.md`, `.gemini/agents/`, `.gemini/templates/` | Đồng bộ trải nghiệm người dùng, tăng tốc độ thao tác và hiển thị responsive |

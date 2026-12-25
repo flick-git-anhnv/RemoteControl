@@ -182,10 +182,16 @@ DevOps Engineer (Deploy thẳng lên môi trường đích)
 3. **Vòng lặp Re-review:** Sau khi nhận thông báo sửa từ Dev/Designer, UX-UI Reflection chạy lại môi trường thực nghiệm, đối chiếu Before vs After.
 4. **Giới hạn vòng lặp:** Tối đa 3 vòng lặp re-review. Nếu vượt quá 3 vòng chưa thống nhất hoặc chưa giải quyết dứt điểm, bắt buộc Escalate lên Tech Lead và Engineering Manager.
 5. **Quyền hoãn bàn giao (Hold Release):** Còn tồn tại lỗi `🔴 Critical` hoặc `🟠 High` chưa được giải quyết thì UX-UI Reflection có quyền CHẶN (BLOCK) không cho bàn giao sang QA Lead sign-off.
+6. **3 Quy chuẩn UI/UX bắt buộc kiểm soát (UI/UX Review Gate):**
+   - **Căn giữa theo trục dọc (Vertical Centering):** Mọi nút bấm, text, icon + text bắt buộc căn giữa chiều dọc (`VerticalAlignment="Center"` / `items-center`). Nghiêm cấm để text/icon trồi sụt lệch baseline.
+   - **Phím tắt cho chức năng lặp lại (Keyboard Shortcuts):** Các thao tác có tần suất lặp lại cao (Lưu, Refresh, Search, Thêm, Xóa, Enter xác nhận, Esc hủy) bắt buộc có phím tắt và hiển thị tooltip gợi ý phím tắt.
+   - **Bảng dữ liệu cấu hình cột auto size `*` (DataGrid Star Sizing):** Cột DataGrid/Table bắt buộc cấu hình tỷ lệ sao (`Width="*"`) lấp đầy chiều rộng hiển thị, không gán cứng pixel gây thừa khoảng trống bên phải khi Maximize hoặc cắt cụt khi co nhỏ.
 
 ### 5.2. QUY TẮC KIỂM DUYỆT TÀI LIỆU SDLC (Document Quality Gate Protocol)
 
-1. **Tuân thủ bộ 17 tài liệu SDLC:** Mọi dự án phần mềm Kztek-Futech bắt buộc thiết lập và duy trì đầy đủ 17 tài liệu SDLC theo 6 phase phát triển (§15.5 GEMINI.md).
+1. **Tuân thủ bộ 17 tài liệu SDLC theo đúng thứ tự tạo lập (01_VS đến 17_Admin_Guide):**
+   - Mọi dự án phần mềm Kztek bắt buộc thiết lập và duy trì đầy đủ 17 tài liệu SDLC theo đúng thứ tự 6 phase phát triển (§15.5 GEMINI.md).
+   - Mã tài liệu BẮT BUỘC đánh số chuẩn tuần tự theo thứ tự tạo lập: `01_VS`, `02_PMP`, `03_BRD`, `04_SRS`, `05_RTM`, `06_HLD_SAD`, `07_DBDD`, `08_API_Spec`, `09_UI_UX`, `10_Test_Plan`, `11_LLD_DDD`, `12_Test_Cases`, `13_TSR`, `14_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide`. TUYỆT ĐỐI CẤM đánh số xáo trộn, lệch index hoặc dùng mã cũ gây nhầm lẫn.
 2. **Quy chuẩn chất lượng & Đồng bộ:** Tài liệu không được trễ pha quá 14 ngày so với commit code gần nhất (No Documentation Drift).
 3. **Quyền chặn (Block Gate):**
    - Developer tự chạy `/check-docs --strict` trong `/verify-pr` trước khi nộp PR.
@@ -194,14 +200,51 @@ DevOps Engineer (Deploy thẳng lên môi trường đích)
    - DevOps Lead chỉ deploy production khi có đầy đủ bộ tứ vận hành: Deployment Guide, Release Notes, User Manual, Admin Guide và xác nhận thông qua Document Quality Gate.
 4. **Cơ chế khắc phục tức thì:** Khi tài liệu bị thiếu, Agent phụ trách dùng cờ `--fix` để khởi tạo từ template trong `.gemini/templates/` và bổ sung nội dung thực tế ngay trong cùng session.
 5. **Thẩm định độc lập 5 trục (Two-Eyes Review):** Mọi tài liệu SDLC mới tạo hoặc chỉnh sửa (đặc biệt là User Manual, SRS, HLD, LLD, Deployment Guide) PHẢI qua thẩm định độc lập của Documentation Reviewer theo 5 trục (Độ chính xác kỹ thuật, Template chuẩn, Định dạng/chính tả, Ảnh chụp app thật/Avalonia Headless, và Xuất bản DOCX/PDF R1). Documentation Reviewer có toàn quyền VETO/BLOCK release nếu còn tồn tại lỗi Critical hoặc thiếu ảnh chụp thực tế.
-
-### 5.3. QUY TẮC ĐỒNG BỘ & CẬP NHẬT TEST CASE KHI SỬA CODE (Rule R16)
-
-1. **Bắt buộc xác định Defect Cluster & rà soát test hiện có:** Trước và ngay sau khi sửa mã nguồn (trong `WF-FEATURE`, `WF-BUGFIX`, `WF-HOTFIX`, `WF-REFACTOR`, `WF-FASTTRACK`), Developer PHẢI xác định **Defect Cluster** bị tác động (`[Trait("Cluster", "Cxx-...")]`, tra `docs/testing/TEST-CATALOG.md`, ví dụ `C06-ProvisioningInstall`, `C08-DeviceMgmt`) và tìm toàn bộ test case (unit, integration, E2E) liên quan đến class/method/luồng vừa chạm tới.
-2. **Cập nhật test lỗi thời & Bổ sung test mới theo Defect Cluster:**
-   - Nếu hành vi thay đổi có chủ đích làm test cũ lỗi thời → cập nhật test cũ khớp hành vi mới (cấm xóa/skip test chỉ để cho qua build).
-   - Nếu vá bug hoặc thêm nhánh xử lý/edge case mới mà chưa có test bao phủ → PHẢI bổ sung test case mới tái hiện và khóa chặt hành vi đúng ngay trong cùng session, đồng thời gắn đúng `[Trait("Cluster", "Cxx-...")]` ở cấp class theo quy ước Defect Cluster (`docs/testing/TEST-CATALOG.md`).
-3. **Bằng chứng thực thi theo Defect Cluster & Quyền chặn (Two-Eyes Gate):** Developer PHẢI chạy toàn bộ test theo cụm Defect Cluster liên quan (`--filter "Cluster=Cxx-..."`) + regression (`Status!=KnownDefect`) đạt 100% PASS sau chỉnh sửa cuối và đính kèm kết quả vào PR / VERIFICATION REPORT (`/verify-pr`). Tech Lead và QA Lead PHẢI từ chối review/merge/sign-off nếu phát hiện sửa code mà bỏ sót kiểm tra cụm Defect Cluster hoặc chưa cập nhật/bổ sung test case tương ứng.
+6. **Nguyên tắc Reverse Code-First Documentation (Tài liệu hóa từ Mã nguồn có sẵn):**
+   - Khi dự án đã có source code trước khi bổ sung hoặc cập nhật tài liệu, tác giả BẮT BUỘC phải thực hiện bước **Code Exploration & Symbol Extraction** trước khi viết: Mở và đọc trực tiếp mã nguồn (Controllers, Services, Forms, UserControls, DbContext, Hardware Drivers, API Routes, Configuration Keys).
+   - Mọi tên gọi trong tài liệu (Classes, Methods, Forms, Controls, Endpoints, Enums, Tables, Columns, Phím tắt) PHẢI khớp 100% với định nghĩa trong mã nguồn thực tế.
+   - TUYỆT ĐỐI CẤM ngồi suy diễn, bịa đặt hoặc dùng tên giả định không có trong codebase. Mọi sơ đồ quy trình (flowchart, sequenceDiagram) phải đối soát chặt chẽ với thứ tự gọi hàm, điều kiện rẽ nhánh (if/else/switch), xử lý ngoại lệ và tương tác thiết bị trong code.
+7. **Tiêu chuẩn Độ sâu Chi tiết Tối thiểu (Minimum Depth Standard):**
+   - Tài liệu kỹ thuật và hướng dẫn vận hành TUYỆT ĐỐI KHÔNG được viết tóm tắt sơ sài, đại khái hoặc chỉ gạch vài đầu dòng chung chung mang tính outline.
+   - Mỗi quy trình, tính năng hoặc màn hình phải có cấu trúc chi tiết đầy đủ 5 phần: (1) Mục đích nghiệp vụ; (2) Điều kiện tiên quyết & Tham số đầu vào; (3) Bảng chi tiết thành phần UI/Controls hoặc Data Fields; (4) Thứ tự thực hiện tuần tự từng bước (Bước 1: Làm gì, bấm nút nào, phím tắt gì; Bước 2: Hệ thống phản hồi gì; Bước 3: Kết quả mong đợi); (5) Kịch bản xử lý ngoại lệ, sự cố và mã lỗi liên quan.
+8. **QUY CHUẨN USER MANUAL CẤM SƠ SÀI — BAO PHỦ 100% CHỨC NĂNG, DIỄN GIẢI SÂU, TÁCH BẢN CHO TỪNG BIẾN THỂ PHẦN CỨNG/MÀN HÌNH VÀ TỪNG LOẠI CAMERA (Zero-Tolerance Anti-Superficial Rule):**
+   - **CẤM SƠ SÀI TUYỆT ĐỐI:** Hướng dẫn sử dụng (`16_User_Manual` / `16_Manual_*`) BẮT BUỘC KHÔNG ĐƯỢC PHÉP LÀM SƠ SÀI, tóm tắt gạch đầu dòng ngắn cụt. Phải diễn giải chi tiết, cầm tay chỉ việc, giải thích sâu ngữ cảnh nghiệp vụ để người dùng phổ thông, bảo vệ, thu ngân, khách hàng hoặc kỹ thuật viên đọc vào là hiểu ngay và tự làm được.
+   - **BAO PHỦ 100% CHỨC NĂNG:** Phải mô tả đầy đủ toàn bộ các chức năng, cửa sổ, menu, phím tắt, nút bấm (tên `PART_Btn*`), trường nhập liệu, hộp thoại con, bảng dữ liệu và kịch bản lỗi của phần mềm.
+   - **TÁCH BẢN RIÊNG CHO TỪNG BIẾN THỂ MÀN HÌNH / PHẦN CỨNG:** Đối với các hệ thống có nhiều dạng màn hình (như Kiosk Màn hình Dọc Portrait 1080x1920 và Màn hình Ngang Landscape 1920x1080), BẮT BUỘC phải lập THÀNH CÁC BẢN TÀI LIỆU RIÊNG BIỆT (`16_Manual_Kiosk_Vertical.md` và `16_Manual_Kiosk_Horizontal.md`), chi tiết đến từng màn hình (Screen-by-screen), không được gộp chung qua loa.
+   - **HƯỚNG DẪN CHI TIẾT TỪNG LOẠI THIẾT BỊ / CAMERA:** Đối với phân hệ quản lý camera/thiết bị ngoại vi (như ZCU), BẮT BUỘC phải có hướng dẫn cấu hình riêng biệt cho TỪNG LOẠI CAMERA phổ biến thực tế (Dahua, Milesight, Hikvision, Tiandy...) từ khâu đăng nhập web camera, cấu hình luồng RTSP, thiết lập Parking Management/vẽ vùng phát hiện, cấu hình đẩy dữ liệu về ZCU.
+   - **100% BƯỚC CÓ ẢNH CHỤP THỰC TẾ:** Mọi bước hướng dẫn quan trọng bắt buộc phải có ảnh chụp màn hình thật hoặc render từ Avalonia Headless. CẤM bỏ sót hoặc thiếu ảnh minh họa!
+9. **Quy chuẩn Kích thước Hình ảnh & Chống Tràn Trang (Image Dimensions & No Page Overflow):**
+   - Toàn bộ hình ảnh (ảnh chụp giao diện, ảnh chụp thiết bị, sơ đồ quy trình/kiến trúc) khi xuất bản sang Word (`.docx`) và PDF (`.pdf`) TUYỆT ĐỐI KHÔNG ĐƯỢC VƯỢT QUÁ 1 TRANG A4.
+   - Script xuất bản (`md_to_docx_kztek.py`) tự động áp dụng giới hạn kích thước theo tỷ lệ khung hình thực tế (Aspect Ratio Scaling): `max_width = 5.8 inches`, `max_height = 6.5 inches`.
+   - Với các sơ đồ quy trình dạng dọc (chiều cao lớn): Tác giả BẮT BUỘC thiết kế theo tỷ lệ cân đối (tỷ lệ 16:9 hoặc 4:3) hoặc tách thành các sơ đồ con theo từng giai đoạn nghiệp vụ, không để ảnh bị phình to làm vỡ trang, tràn lề hoặc đứt đoạn sang trang mới.
+10. **Khử Mã LaTeX Thô & Quy chuẩn Bảng Biểu Chuẩn (LaTeX Math Sanitization & Table Width):**
+   - TUYỆT ĐỐI CẤM để lộ cú pháp LaTeX thô như `\ge 98%`, `\le`, `\text{...}`, `\times`, `\pm`. BẮT BUỘC chuyển 100% sang ký tự toán học Unicode chuẩn (`≥ 98%`, `≤`, `≠`, `≈`, `×`, `÷`, `±`, `²`, `³`, `∇`, `∈`, `∑`, `√`) hoặc kết xuất thành ảnh công thức toán sắc nét.
+   - Bảng biểu TUYỆT ĐỐI KHÔNG để cột quá hẹp khiến chữ bị bẻ dọc thành dải chữ đứng. Cột nội dung mô tả/quy tắc nghiệp vụ BẮT BUỘC chiếm từ 35% – 55% tổng độ rộng bảng. Bảng có trên 6 cột bắt buộc tách nhỏ hoặc thiết lập trang xoay ngang (Landscape).
+11. **Nguyên tắc Đóng vai Người nhận Tài liệu (Recipient Role-Playing / Persona Empathy):**
+   - Khi thẩm định tài liệu, Documentation Reviewer BẮT BUỘC phải hóa thân vào đúng vai người tiếp nhận thực tế (Bảo vệ / Thu ngân với User Manual; Kỹ sư IT với Admin Guide; Developer / Tester với SRS / HLD / LLD / API Spec; Khách hàng với BRD).
+   - Thẩm định và trả lời dứt khoát 2 câu hỏi sống còn:
+     - **(A) ĐÃ ĐỦ CHỨC NĂNG CHƯA?**: Quét toàn bộ tính năng thực tế từ mã nguồn và giao diện, đối chiếu với tài liệu. Nếu phát hiện thiếu bất kỳ chức năng nào đang hoạt động mà tài liệu bỏ sót hoặc chỉ nhắc đại khái → **ĐÁNH LỖI CRITICAL / MAJOR, YÊU CẦU BỔ SUNG NGAY**.
+     - **(B) ĐỌC ĐÃ HIỂU CHƯA & TỰ LÀM ĐƯỢC KHÔNG?**: Đọc từng câu từng chữ với tâm thế người mới tinh chưa biết gì. Từng bước phải chỉ rõ: bấm nút nào, phím tắt gì, nhìn vào đâu. Cấm câu từ mơ hồ, tối nghĩa. Độc giả đọc xong phải **TỰ MÌNH THAO TÁC THÀNH CÔNG NGAY LẦN ĐẦU** mà không cần hỏi lại tác giả. Nếu gây lúng túng, khó hiểu → **REQUEST CHANGES (YÊU CẦU VIẾT LẠI)**.
+12. **Quy chuẩn Trực quan hóa 100% Sơ đồ (Visual Diagrams — Zero Raw Code / Zero ASCII Trees):**
+   - Mọi sơ đồ quy trình nghiệp vụ (`sequenceDiagram`, `flowchart`), kiến trúc tầng/khối (`graph TD`, `graph LR`, `subgraph`), và sơ đồ Topo mạng VLANs / Kết nối hạ tầng **BẮT BUỘC PHẢI THAY BẰNG HÌNH ẢNH TRỰC QUAN** (.png/.svg sắc nét).
+   - TUYỆT ĐỐI CẤM để khối code text xám thô hoặc vẽ cây chữ ASCII `[SWITCH] |-- VLAN 10...` trong tài liệu xuất bản.
+   - Documentation Reviewer phát hiện bất kỳ sơ đồ nào hiển thị dưới dạng code block hoặc cây chữ ASCII → **ĐÁNH LỖI CRITICAL (VETO / BLOCK NGAY LẬP TỨC)**.
+13. **TIÊU CHUẨN ĐÍCH ĐỘC QUYỀN TOÀN BỘ 17 TÀI LIỆU SDLC — ONBOARDING NHÂN VIÊN MỚI TINH (Zero-Knowledge New Hire Onboarding Standard):**
+   - **Mục tiêu tối thượng của bộ tài liệu:** Toàn bộ 17 tài liệu SDLC sinh ra (từ `01_VS` đến `17_Admin_Guide`) PHẢI ĐẠT ĐƯỢC 1 ĐÍCH DUY NHẤT: **Một nhân viên mới tinh chưa biết bất cứ điều gì về hệ thống (Zero prior context), sau khi đọc xong bộ tài liệu, phải HIỂU ĐƯỢC TOÀN BỘ BẢN CHẤT HỆ THỐNG VÀ TỰ MÌNH SỬ DỤNG / VẬN HÀNH / CẤU HÌNH ĐƯỢC PHẦN MỀM ĐÃ CÓ MÀ KHÔNG CẦN BẤT KỲ AI HƯỚNG DẪN TRỰC TIẾP.**
+   - **CẤM SƠ SÀI TOÀN BỘ 17 TÀI LIỆU TUYỆT ĐỐI:** Không chỉ riêng User Manual (`16`), mà TẤT CẢ các tài liệu khác (`01_VS`, `02_PMP`, `03_BRD`, `04_SRS`, `05_RTM`, `06_HLD_SAD`, `07_DBDD`, `08_API_Spec`, `09_UI_UX`, `10_Test_Plan`, `11_LLD_DDD`, `12_Test_Cases`, `13_TSR`, `14_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide`) TUYỆT ĐỐI CẤM VIẾT CHUNG CHUNG, ĐẠI KHÁI, GẠCH ĐẦU DÒNG NGẮN CỦN HOẶC ĐỂ DẠNG OUTLINE RỖNG.
+   - **Tiêu chuẩn chiều sâu bắt buộc cho từng nhóm tài liệu:**
+     + **Nhóm Yêu cầu & Nghiệp vụ (`01_VS`, `03_BRD`, `04_SRS`):** Phải phân tích thấu đáo bài toán thực tế, bối cảnh triển khai hầm xe/bãi xe, luồng nghiệp vụ end-to-end, toàn bộ các quy tắc nghiệp vụ (Business Rules), điều kiện biên và hành vi mong đợi.
+     + **Nhóm Kiến trúc & Thiết kế (`06_HLD_SAD`, `07_DBDD`, `08_API_Spec`, `11_LLD_DDD`):** Phải mô tả chi tiết từ kiến trúc phân tầng, luồng giao tiếp Socket/REST/Modbus, từng bảng CSDL (tên cột, kiểu dữ liệu, ràng buộc, ý nghĩa, quan hệ FK), từng API endpoint (URL, method, request body JSON, query params, response mẫu, mã lỗi), các Class/Service/ViewModel cốt lõi trích xuất từ code thật.
+     + **Nhóm Kiểm thử (`10_Test_Plan`, `12_Test_Cases`, `13_TSR`):** Kịch bản kiểm thử phải cụ thể từng bước bấm nút, dữ liệu test, kết quả mong đợi, bao phủ cả Happy path và Edge case.
+     + **Nhóm Vận hành & Hướng dẫn (`14_Deployment`, `15_RN`, `16_User_Manual`, `17_Admin_Guide`):** Từng câu lệnh cài đặt, từng tham số trong appsettings/config, từng trường trên màn hình giao diện (Bảng ý nghĩa từng trường), từng bước thao tác và quy trình xử lý sự cố.
+   - **Thẩm định đóng vai Nhân viên Mới:** Khi thẩm định bất kỳ tài liệu nào, Documentation Reviewer bắt buộc đóng vai một nhân viên mới tuyển vào công ty hôm nay, đọc tài liệu và tự thực hành. Nếu có chỗ nào mơ hồ, không hiểu, không tự làm được, hoặc thiếu giải thích trường dữ liệu -> **ĐÁNH LỖI CRITICAL VÀ YÊU CẦU BỔ SUNG NGAY LẬP TỨC**.
+14. **CỔNG CHẤT LƯỢNG TỰ ĐỘNG (chống 4 lỗi: sơ sài · lệch version · vỡ format DOCX/PDF · ảnh mờ):**
+   - Tác giả (Documentation Writer / BA / Tech Lead / Dev) PHẢI chạy `python scripts/lint-doc-quality.py <file|docs/> --strict` và đạt **0 ERROR** TRƯỚC khi bàn giao cho Documentation Reviewer; đính kèm kết quả vào hồ sơ bàn giao.
+   - Documentation Reviewer chạy lại lint độc lập + `--docx <file.docx>` sau khi xuất; còn bất kỳ ERROR nào ⇒ `CHANGES REQUESTED`/`BLOCK`, không "bỏ qua cho nhanh". Lint chỉ là sàn tối thiểu — Reviewer vẫn phải đọc nội dung và đóng vai nhân viên mới.
+   - **Version:** `Phiên bản phần mềm` ở đầu mọi tài liệu SDLC = version trong code; sửa tài liệu ⇒ tăng `Phiên bản` + thêm dòng "Lịch sử cập nhật"; phát hành bản mới ⇒ rà toàn bộ 17 tài liệu.
+   - **Ảnh:** chụp 2x DPI, PNG, rộng ≥ 1200px (sơ đồ ≥ 1000px, khuyến nghị 2000px); không phóng to ảnh nhỏ, không JPEG cho ảnh UI; sơ đồ Mermaid render cục bộ `mmdc -s 3` — công cụ có sẵn: `python scripts/render-diagram.py --md <file.md> --out-dir images --rewrite` (Edge/Chrome headless, 3x, cục bộ, không cần Node; nguồn lưu `images/src/*.mmd`).
+   - **User Manual / Admin Guide:** trước khi viết chạy `check-manual-coverage.py` để lấy danh sách thao tác & tham số từ code; không được bàn giao khi còn thao tác chưa hướng dẫn hoặc tham số chưa giải thích (ý nghĩa · đơn vị · mặc định · phạm vi · hậu quả chỉnh sai). Reviewer tự lấy mẫu ≥ 5 nút + ≥ 5 tham số để kiểm tra giải thích đúng với code.
+   - Ngưỡng và quy tắc chi tiết: `GEMINI.md` §15.5 mục (12); script: `scripts/lint-doc-quality.py`.
 
 ---
 

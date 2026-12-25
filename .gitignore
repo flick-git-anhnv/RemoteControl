@@ -294,3 +294,6 @@ e2e-targets.json
 
 # File khoá tạm của LibreOffice/OnlyOffice khi đang mở docx/pdf
 .~lock.*#
+
+# Gemini & Antigravity Configurations
+.agents
